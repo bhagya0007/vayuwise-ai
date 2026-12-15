@@ -168,26 +168,43 @@ export function getEmergencyDisclaimer(locale: Locale): string {
     : "If experiencing shortness of breath, chest pain, or worsening symptoms, seek prompt medical or emergency care.";
 }
 
-type ChatIntent = "indoor_air" | "commute" | "exercise" | "community" | "general";
+export type ChatIntent =
+  | "kitchen_cooking"
+  | "indoor_air"
+  | "commute"
+  | "outdoor_activity"
+  | "community"
+  | "general";
 
-function detectUserIntent(userMessage: string): ChatIntent {
+export function detectUserIntent(userMessage: string): ChatIntent {
   const lower = userMessage.toLowerCase();
   if (
-    /(indoor|room|kitchen|cook|ventilation|window|purifier|hepa|incense|fan|घर के भीतर|इनडोर|रसोई|खिड़की)/i.test(
+    /(kitchen|cook(?:ing|ed)?|stove|lpg|induction|frying|tadka|chimney|range\s+hood|exhaust\s+fan|smoke\s+(?:from|while)\s+cook|रसोई|खाना\s+पका|चूल्हा)/i.test(
+      lower
+    )
+  ) {
+    return "kitchen_cooking";
+  }
+  if (
+    /(indoor|room|ventilation|window|purifier|hepa|incense|dhoop|candle|coil|fan|घर के भीतर|इनडोर|खिड़की)/i.test(
       lower
     )
   ) {
     return "indoor_air";
   }
   if (
-    /(commute|travel|metro|bus|car|drive|bike|scooter|आवागमन|यात्रा|मेट्रो)/i.test(
+    /(commute|travel|metro|bus|car|drive|driving|bike|bicycle|scooter|motorbike|cab|taxi|auto|emission|co2|आवागमन|यात्रा|मेट्रो)/i.test(
       lower
     )
   ) {
     return "commute";
   }
-  if (/(exercise|run|jog|walk|workout|play|sport|व्यायाम|टहल|दौड़)/i.test(lower)) {
-    return "exercise";
+  if (
+    /(exercise|run(?:ning)?|jog(?:ging)?|walk(?:ing)?|workout|play|sport|outdoor|errand|time\s+window|best\s+time|exposure\s+window|व्यायाम|टहल|दौड़|बाहर)/i.test(
+      lower
+    )
+  ) {
+    return "outdoor_activity";
   }
   if (/(community|society|rwa|school|neighborhood|समुदाय|सोसायटी|स्कूल)/i.test(lower)) {
     return "community";
@@ -205,7 +222,7 @@ function buildIntentAwareReplacementReply(
       ? `US AQI ${Math.round(ctx.current.usAqi)} (${ctx.current.severityLabel})`
       : "current modeled conditions";
 
-  if (intent === "indoor_air") {
+  if (intent === "indoor_air" || intent === "kitchen_cooking") {
     return locale === "hi"
       ? `${ctx.location.name} (${aqiText}) के लिए सुरक्षित इनडोर वायु मार्गदर्शन: खाना पकाते समय ही किचन एग्जॉस्ट चलाएं और बाद में बंद कर दें (बाहरी स्मॉग में साधारण एग्जॉस्ट बाहर की प्रदूषित हवा अंदर खींच सकता है)। दरवाजे-खिड़कियों की दरारें सील रखें, गीला पोंछा लगाएं, अगरबत्ती/धूप से बचें, और उपलब्ध होने पर HEPA फ़िल्ट्रेशन उपयोग करें (ओज़ोन प्यूरीफ़ायर या केवल पौधों पर निर्भर न रहें)।`
       : `Conservative safety override (indoor air guidance for ${ctx.location.name}, ${aqiText}): Indoor air is unmeasured by exterior satellites; keep windows/door drafts sealed during unhealthy peaks, run kitchen range exhaust strictly while cooking to vent stove smoke/NO2 (then turn off so outdoor smog is not drawn in), damp-mop instead of sweeping, avoid indoor incense/candles, and rely on mechanical HEPA filtration rather than ozone devices or houseplants alone.`;
@@ -215,7 +232,7 @@ function buildIntentAwareReplacementReply(
       ? `${ctx.location.name} (${aqiText}) के लिए सुरक्षित यात्रा मार्गदर्शन: खुली हवा में पैदल या साइकिल चलाने के बजाय बंद मेट्रो, एसी बस या संभव हो तो रिमोट कार्य चुनें, और आवश्यक बाहर जाने पर अच्छी फिट वाला N95/FFP2 मास्क पहनें।`
       : `Conservative safety override (commute guidance for ${ctx.location.name}, ${aqiText}): During elevated pollution, prioritize enclosed metro, AC transit, or remote work over open-road walking/cycling, and wear a snug N95/FFP2 respirator for essential outdoor segments.`;
   }
-  if (intent === "exercise") {
+  if (intent === "outdoor_activity") {
     return locale === "hi"
       ? `${ctx.location.name} (${aqiText}) के लिए व्यायाम सुरक्षा: इस स्तर पर बाहरी दौड़ या तेज़ व्यायाम टालें और घर के अंदर स्ट्रेचिंग, योग या कम-प्रभाव व्यायाम करें।`
       : `Conservative safety override (exercise guidance for ${ctx.location.name}, ${aqiText}): Postpone outdoor running or intense cardio under current conditions and shift workouts indoors (mobility, yoga, or low-impact home training).`;
@@ -405,7 +422,7 @@ export function applyChatSafetyPolicy(
     conservativeOverrideApplied = true;
     adjustedParts.push("recommendations");
 
-    if (intent === "indoor_air") {
+    if (intent === "indoor_air" || intent === "kitchen_cooking") {
       return {
         ...rec,
         title:
@@ -565,17 +582,85 @@ export function applyIndoorSafetyPolicy(
   };
 }
 
+const CAPITAL_EQUIPMENT_PATTERN =
+  /\b(hepa|air\s+purifier|induction\s+cooktop|induction\s+stove|kitchen\s+chimney|solar\s+panel|electric\s+(?:car|vehicle|two[- ]?wheeler|scooter|bike)|e[- ]?(?:bike|scooter)|heat\s+pump|appliance\s+upgrade|install(?:ing|ation)|compost\s+bin)\b/i;
+
+const COST_BEARING_PURCHASE_OR_FARE_PATTERN =
+  /\b(metro|bus|transit|cab|taxi|auto|carpool|ticket|fare|pass|fuel|electricity|charging|purifier|filter|induction|chimney|exhaust\s+fan|solar|bicycle|cycle|scooter|ev\b|repair|service|purchase|buy|kit|mask|n95|ffp2|respirator|sensor|monitor)\b/i;
+
+const VERIFIED_ZERO_COST_HABIT_PATTERN =
+  /\b(cover\s+(?:pots|pans|utensils)|lids?|pressure\s+cook|turn\s+off|switch\s+off|unplug|avoid\s+open\s+(?:burning|waste|leaf)|don'?t\s+burn|no\s+idling|combine\s+(?:errands|trips)|shift\s+.*work[- ]from[- ]home|remote\s+work|wfh|damp[- ]mop|wet[- ]mop|seal\s+(?:gaps|doors|windows)\s+using\s+existing|existing|no\s+(?:hardware|purchase)|zero[- ]purchase|compost(?:ing)?)\b/i;
+
+const OFF_COMMUTE_MIXED_TOPIC_PATTERN =
+  /\b(jog(?:ging)?|running|marathon|outdoor\s+workout|indoor\s+exercise|yoga|stretch(?:ing)?|incense|dhoop|scented\s+candle|pressure\s+cook|cover\s+pots|kitchen\s+exhaust)\b/i;
+
+function auditRelativeCost(
+  currentCost: "free" | "low_cost" | "investment",
+  combinedText: string
+): { cost: "free" | "low_cost" | "investment"; adjusted: boolean } {
+  const positiveCostText = combinedText.replace(
+    /\b(?:no|zero|without)(?:\s+(?:added|new|extra|travel|hardware|equipment))*\s+purchas(?:e|ing)\b/gi,
+    " "
+  );
+  if (CAPITAL_EQUIPMENT_PATTERN.test(positiveCostText)) {
+    return {
+      cost: "investment",
+      adjusted: currentCost !== "investment",
+    };
+  }
+  if (currentCost === "free") {
+    if (
+      COST_BEARING_PURCHASE_OR_FARE_PATTERN.test(positiveCostText) ||
+      !VERIFIED_ZERO_COST_HABIT_PATTERN.test(combinedText)
+    ) {
+      return { cost: "low_cost", adjusted: true };
+    }
+  }
+  return { cost: currentCost, adjusted: false };
+}
+
 export function applySustainabilitySafetyPolicy(
   raw: AiSustainabilityResponse,
   ctx: GeminiAirQualityContext,
-  locale: Locale
+  locale: Locale,
+  focusArea?: string
 ): { data: AiSustainabilityResponse; report: SafetyValidationReport } {
   const sanitized = sanitizeDeepStrings(raw);
   const healthPriority = ctx.deterministicGuidance.healthProtectionPriority;
   const allViolations = new Set<string>();
   let overrideApplied = false;
+  const normalizedFocus = focusArea && focusArea !== "all" ? focusArea : null;
 
-  const safeAlts = sanitized.alternatives.map((alt) => {
+  const focusFiltered = normalizedFocus
+    ? sanitized.alternatives.filter((alt) => {
+        if (alt.domain !== normalizedFocus) {
+          overrideApplied = true;
+          allViolations.add("off_category_sustainability_item");
+          return false;
+        }
+        if (
+          (normalizedFocus === "daily_commute" ||
+            normalizedFocus === "school_college_travel") &&
+          OFF_COMMUTE_MIXED_TOPIC_PATTERN.test(
+            `${alt.currentActivity} ${alt.suggestedAlternative}`
+          )
+        ) {
+          overrideApplied = true;
+          allViolations.add("unrelated_activity_in_commute_focus");
+          return false;
+        }
+        return true;
+      })
+    : sanitized.alternatives;
+
+  const checkedAlts = focusFiltered.map((alt) => {
+    const combinedText = `${alt.currentActivity} ${alt.suggestedAlternative} ${alt.healthAndPracticalTradeOff}`;
+    const costAudit = auditRelativeCost(alt.relativeCost, combinedText);
+    if (costAudit.adjusted) {
+      overrideApplied = true;
+      allViolations.add("unsubstantiated_free_cost_label");
+    }
+
     const v = scanTextForSafetyViolations(
       `${alt.suggestedAlternative} ${alt.qualitativeEnvironmentalBenefit} ${alt.healthAndPracticalTradeOff}`,
       { healthProtectionPriority: healthPriority, forbidNumericCo2e: true }
@@ -583,6 +668,7 @@ export function applySustainabilitySafetyPolicy(
     if (v.length === 0) {
       return {
         ...alt,
+        relativeCost: costAudit.cost,
         sourceIds: normalizeSourceIdArray(alt.sourceIds),
       };
     }
@@ -590,6 +676,7 @@ export function applySustainabilitySafetyPolicy(
     v.forEach((item) => allViolations.add(item));
     return {
       ...alt,
+      relativeCost: costAudit.cost,
       suggestedAlternative:
         healthPriority
           ? locale === "hi"
@@ -605,6 +692,76 @@ export function applySustainabilitySafetyPolicy(
       sourceIds: normalizeSourceIdArray(alt.sourceIds),
     };
   });
+
+  const safeAlts: AiSustainabilityResponse["alternatives"] =
+    checkedAlts.length > 0
+      ? checkedAlts
+      : [
+          {
+            id: `safe-focus-${normalizedFocus ?? "daily_commute"}`,
+            domain: (normalizedFocus ??
+              "daily_commute") as AiSustainabilityResponse["alternatives"][number]["domain"],
+            currentActivity:
+              normalizedFocus === "school_college_travel"
+                ? locale === "hi"
+                  ? "निजी कार से स्कूल/कॉलेज यात्रा"
+                  : "Private car school or college commute"
+                : normalizedFocus === "household_energy"
+                  ? locale === "hi"
+                    ? "दैनिक घरेलू ऊर्जा व रसोई उपयोग"
+                    : "Daily household kitchen & appliance use"
+                  : normalizedFocus === "waste_practices"
+                    ? locale === "hi"
+                      ? "बगीचे और सूखे कचरे का निपटान"
+                      : "Garden & household waste disposal"
+                    : normalizedFocus === "community_sustainability"
+                      ? locale === "hi"
+                        ? "सोसायटी गेट निष्क्रियता और कचरा"
+                        : "Community idling & local waste"
+                      : locale === "hi"
+                        ? `दैनिक यात्रा (${ctx.nonSensitiveProfileSummary.primaryCommute})`
+                        : `Primary commute (${ctx.nonSensitiveProfileSummary.primaryCommute})`,
+            suggestedAlternative:
+              normalizedFocus === "household_energy"
+                ? locale === "hi"
+                  ? "मौजूदा बर्तनों पर ढक्कन व प्रेशर कुकर उपयोग करें और अतिरिक्त उपकरण बंद रखें।"
+                  : "Cover pots with existing lids, use a pressure cooker, and switch off standby appliances."
+                : normalizedFocus === "waste_practices"
+                  ? locale === "hi"
+                    ? "खुले में पत्तियां या कचरा जलाने पर रोक लगाएं और खाद अलगाव अपनाएं।"
+                    : "Strictly avoid open leaf or trash burning and compost organic waste using existing bins."
+                  : normalizedFocus === "community_sustainability"
+                    ? locale === "hi"
+                      ? "सोसायटी में नो-आइडलिंग और शून्य-दहन नियम लागू करें।"
+                      : "Adopt a neighborhood no-idling policy and shared composting."
+                    : healthPriority
+                      ? locale === "hi"
+                        ? "बंद मेट्रो रेल, एसी बस या संभव हो तो वर्क फ्रॉम होम चुनें।"
+                        : "Switch solo private vehicle commutes to enclosed metro rail, AC bus, or flexible work from home."
+                      : locale === "hi"
+                        ? "मेट्रो रेल, सार्वजनिक बस या कारपूल अपनाएं।"
+                        : "Use metro rail, public bus, or shared carpooling for regular trips.",
+            feasibility: "high",
+            relativeCost:
+              normalizedFocus === "household_energy" ||
+              normalizedFocus === "waste_practices"
+                ? "free"
+                : "low_cost",
+            qualitativeEnvironmentalBenefit:
+              locale === "hi"
+                ? "लक्षित श्रेणी में उत्सर्जन और स्थानीय प्रदूषण स्रोतों को कम करने में सहायक।"
+                : "Directly targets emissions and exposure within the selected category.",
+            healthAndPracticalTradeOff:
+              locale === "hi"
+                ? "सार्वजनिक परिवहन में किराया लागू होता है; उच्च स्मॉग में बंद केबिन सुरक्षित रहता है।"
+                : "Transit fares apply where paid transport is used; keeps breathing enclosed during haze.",
+            sourceIds: ["US_EPA_AQI", "INDIA_GHG_TRANSPORT"],
+            whyThisRecommendation:
+              locale === "hi"
+                ? "चयनित श्रेणी के अनुसार सुरक्षित नियम-आधारित प्रतिस्थापन।"
+                : "Safe category-enforced fallback ensuring off-topic advice is excluded.",
+          },
+        ];
 
   return {
     data: {

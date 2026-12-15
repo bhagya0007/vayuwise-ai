@@ -30,7 +30,10 @@ import {
 } from "@/lib/air-quality/intelligence";
 import { compareTransportScenarios } from "@/lib/impact/transport-calculator";
 import { buildNormalizedPersonalizationContext } from "@/lib/personalization/engine";
-import { normalizeLegacyCommuteMode } from "@/lib/personalization/profile-storage";
+import {
+  normalizeLegacyCommuteMode,
+  resolveEffectiveRoundTripKm,
+} from "@/lib/personalization/profile-storage";
 import type { CommuteMode } from "@/types/domain";
 
 export function PrintableReportView() {
@@ -100,24 +103,25 @@ export function PrintableReportView() {
       ? "car_petrol"
       : normalizedMode;
 
+  const effectiveRoundTripKm = resolveEffectiveRoundTripKm(profile);
   const impactComparison = useMemo(
     () =>
       compareTransportScenarios({
         baseline: {
           mode: baseMode,
-          roundTripDistanceKm: profile.dailyCommuteKm,
+          roundTripDistanceKm: effectiveRoundTripKm,
           travelDaysPerWeek: profile.commuteDaysPerWeek ?? 5,
           workingWeeksPerYear: profile.workingWeeksPerYear ?? 48,
           occupancy: profile.vehicleOccupancy ?? 1,
         },
         alternative: {
           mode: "metro_rail",
-          roundTripDistanceKm: profile.dailyCommuteKm,
+          roundTripDistanceKm: effectiveRoundTripKm,
           travelDaysPerWeek: profile.commuteDaysPerWeek ?? 5,
           workingWeeksPerYear: profile.workingWeeksPerYear ?? 48,
         },
       }),
-    [baseMode, profile]
+    [baseMode, effectiveRoundTripKm, profile]
   );
 
   const copy = REPORT_COPY[locale];

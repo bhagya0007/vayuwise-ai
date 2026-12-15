@@ -43,20 +43,22 @@ export function DashboardHeaderCard({
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-3.5 sm:p-4">
       <div className="flex flex-col justify-between gap-2.5 md:flex-row md:items-center">
-        <div className="space-y-0.5">
+        <div className="min-w-0 space-y-0.5">
           <p className="text-xs font-medium text-muted-foreground">
             {greeting} · {dict.dashboard.preparedFor}{" "}
             <span className="text-foreground">{householdSummary}</span>
           </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h1 className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">
               {selectedLocation.name}
             </h1>
-            <Badge variant="outline" className="gap-1">
-              <MapPin className="size-3 text-primary" aria-hidden="true" />
-              {[selectedLocation.region, selectedLocation.country]
-                .filter(Boolean)
-                .join(", ")}
+            <Badge variant="outline" className="max-w-full gap-1 truncate">
+              <MapPin className="size-3 shrink-0 text-primary" aria-hidden="true" />
+              <span className="truncate">
+                {[selectedLocation.region, selectedLocation.country]
+                  .filter(Boolean)
+                  .join(", ")}
+              </span>
             </Badge>
           </div>
         </div>

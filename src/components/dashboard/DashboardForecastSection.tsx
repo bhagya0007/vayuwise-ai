@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/card";
 import {
   formatHourInTz,
-  formatWindowRangeInTz,
+  formatWindowWithDateAndTz,
   type ForecastSummary,
   type LowerExposureWindowResult,
 } from "@/lib/air-quality/intelligence";
@@ -78,7 +78,7 @@ export function DashboardForecastSection({
           />
 
           <div className="grid grid-cols-2 gap-2.5 border-t border-border pt-4 sm:grid-cols-4">
-            <div className="rounded-xl bg-muted/40 p-2.5">
+            <div className="min-w-0 rounded-xl bg-muted/40 p-2.5">
               <p className="text-[11px] text-muted-foreground">
                 {dict.dashboard.lowestLabel}
               </p>
@@ -91,7 +91,7 @@ export function DashboardForecastSection({
                   : "—"}
               </p>
             </div>
-            <div className="rounded-xl bg-muted/40 p-2.5">
+            <div className="min-w-0 rounded-xl bg-muted/40 p-2.5">
               <p className="text-[11px] text-muted-foreground">
                 {dict.dashboard.highestLabel}
               </p>
@@ -104,7 +104,7 @@ export function DashboardForecastSection({
                   : "—"}
               </p>
             </div>
-            <div className="rounded-xl bg-muted/40 p-2.5">
+            <div className="min-w-0 rounded-xl bg-muted/40 p-2.5">
               <p className="text-[11px] text-muted-foreground">
                 {dict.dashboard.validHoursLabel}
               </p>
@@ -112,7 +112,7 @@ export function DashboardForecastSection({
                 {summary.availableHours}h
               </p>
             </div>
-            <div className="rounded-xl bg-muted/40 p-2.5">
+            <div className="min-w-0 rounded-xl bg-muted/40 p-2.5">
               <p className="text-[11px] text-muted-foreground">
                 {dict.dashboard.unhealthyHoursLabel}
               </p>
@@ -136,7 +136,7 @@ export function DashboardForecastSection({
         </CardHeader>
 
         <CardContent className="space-y-4">
-          <div className="flex gap-1.5" role="group" aria-label="Window duration">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Window duration">
             {([1, 2] as const).map((w) => (
               <Button
                 key={w}
@@ -159,15 +159,15 @@ export function DashboardForecastSection({
                     ? `पूर्वानुमान न्यूनतम (${windowHours}h औसत)`
                     : `Forecast Lowest (${windowHours}h Avg)`}
                 </p>
-                <p className="mt-1 font-mono text-base font-semibold text-primary">
-                  {formatWindowRangeInTz(
+                <p className="mt-1 font-mono text-sm font-semibold text-primary sm:text-base">
+                  {formatWindowWithDateAndTz(
                     lowerWindow.bestWindow.startIso,
                     lowerWindow.bestWindow.endIso,
                     activeForecast.location.timezone
                   )}
                 </p>
                 <p className="mt-0.5 text-xs text-foreground">
-                  {locale === "hi" ? "औसत US AQI: " : "Avg US AQI: "}
+                  {locale === "hi" ? "मॉडल्ड औसत US AQI: " : "Modeled avg US AQI: "}
                   <span className="font-mono font-semibold">
                     {lowerWindow.bestWindow.averageUsAqi}
                   </span>
@@ -186,6 +186,11 @@ export function DashboardForecastSection({
                     </span>
                   ) : null}
                 </p>
+                <p className="mt-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                  {locale === "hi"
+                    ? "अपेक्षाकृत कम संपर्क अवधि — सुरक्षित हवा की गारंटी नहीं"
+                    : "Relatively lower exposure only — never safe air"}
+                </p>
               </div>
 
               <div className="rounded-xl border border-border bg-muted/35 p-3 text-xs">
@@ -196,21 +201,40 @@ export function DashboardForecastSection({
                 </p>
                 {lowerWindow.practicalWindow ? (
                   <p className="mt-1 font-medium text-foreground">
-                    {formatWindowRangeInTz(
+                    {formatWindowWithDateAndTz(
                       lowerWindow.practicalWindow.startIso,
                       lowerWindow.practicalWindow.endIso,
                       activeForecast.location.timezone
                     )}{" "}
                     <span className="font-mono text-muted-foreground">
-                      (~{lowerWindow.practicalWindow.averageUsAqi} AQI)
+                      (modeled US AQI ~{lowerWindow.practicalWindow.averageUsAqi})
                     </span>
                   </p>
                 ) : (
-                  <p className="mt-1 font-medium text-amber-700 dark:text-amber-300">
-                    {locale === "hi"
-                      ? "दिन में सुरक्षित कम-AQI अवधि नहीं — गैर-जरूरी काम टालें या इनडोर विकल्प चुनें"
-                      : "No low-AQI daytime window — postpone non-essential trips or stay indoors"}
-                  </p>
+                  <div className="mt-1 space-y-1">
+                    {lowerWindow.lowestDaytimeWindow ? (
+                      <p className="font-medium text-foreground">
+                        {locale === "hi"
+                          ? "न्यूनतम दिन अवधि: "
+                          : "Lowest relative daytime window: "}
+                        <span className="font-mono">
+                          {formatWindowWithDateAndTz(
+                            lowerWindow.lowestDaytimeWindow.startIso,
+                            lowerWindow.lowestDaytimeWindow.endIso,
+                            activeForecast.location.timezone
+                          )}
+                        </span>{" "}
+                        <span className="font-mono text-muted-foreground">
+                          (modeled US AQI {lowerWindow.lowestDaytimeWindow.averageUsAqi})
+                        </span>
+                      </p>
+                    ) : null}
+                    <p className="font-medium text-amber-800 dark:text-amber-300">
+                      {locale === "hi"
+                        ? "दिन में सुरक्षित कम-AQI अवधि नहीं — गैर-जरूरी काम टालें या इनडोर विकल्प चुनें"
+                        : "Still Unhealthy (lower exposure ≠ safe air) — postpone strenuous exertion or shift indoors"}
+                    </p>
+                  </div>
                 )}
               </div>
 

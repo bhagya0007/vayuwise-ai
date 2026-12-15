@@ -55,16 +55,35 @@ function buildAppliedPreferenceLabels(params: {
   factorLabelEn: string;
   factorLabelHi: string;
   commuteKm: number;
+  effectiveRoundTripKm: number;
+  distanceBasis: "round_trip" | "one_way" | "ambiguous";
   budgetTier: BudgetTier;
   hasHepaPurifier: boolean;
 }): string[] {
-  const { locale, profileType, totalMembers, commuteKm, budgetTier, hasHepaPurifier } =
-    params;
+  const {
+    locale,
+    profileType,
+    totalMembers,
+    commuteKm,
+    effectiveRoundTripKm,
+    distanceBasis,
+    budgetTier,
+    hasHepaPurifier,
+  } = params;
+  const distanceLabelEn =
+    distanceBasis === "one_way"
+      ? `${commuteKm} km one-way → ${effectiveRoundTripKm} km/day`
+      : `${effectiveRoundTripKm} km/day`;
+  const distanceLabelHi =
+    distanceBasis === "one_way"
+      ? `${commuteKm} किमी एक-तरफा → ${effectiveRoundTripKm} किमी/दिन`
+      : `${effectiveRoundTripKm} किमी/दिन`;
+
   if (locale === "hi") {
     return [
       PROFILE_LABELS.hi[profileType],
       `${totalMembers} सदस्य`,
-      `${params.factorLabelHi} (${commuteKm} किमी/दिन)`,
+      `${params.factorLabelHi} (${distanceLabelHi})`,
       `बजट: ${budgetTier}`,
       hasHepaPurifier ? "HEPA फ़िल्टर उपलब्ध" : "HEPA के बिना इनडोर सुरक्षा",
     ];
@@ -72,7 +91,7 @@ function buildAppliedPreferenceLabels(params: {
   return [
     PROFILE_LABELS.en[profileType],
     `${totalMembers} household member${totalMembers > 1 ? "s" : ""}`,
-    `${params.factorLabelEn} (${commuteKm} km/day)`,
+    `${params.factorLabelEn} (${distanceLabelEn})`,
     `Budget: ${budgetTier.replace("_", " ")}`,
     hasHepaPurifier ? "HEPA available" : "No HEPA purifier",
   ];
@@ -131,6 +150,8 @@ export function buildNormalizedPersonalizationContext(params: {
     factorLabelEn: factor.labelEn,
     factorLabelHi: factor.labelHi,
     commuteKm,
+    effectiveRoundTripKm,
+    distanceBasis: commuteDistanceBasis,
     budgetTier: profile.budgetTier,
     hasHepaPurifier: profile.hasHepaPurifier,
   });
@@ -370,6 +391,7 @@ export function computeRecommendationFingerprint(
     lifestyle: profile.lifestyleCategory,
     commute: profile.primaryCommute,
     km: profile.dailyCommuteKm,
+    basis: profile.commuteDistanceBasis ?? "round_trip",
     days: profile.commuteDaysPerWeek ?? 5,
     occ: profile.vehicleOccupancy ?? 1,
     budget: profile.budgetTier,

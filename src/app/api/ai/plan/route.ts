@@ -19,7 +19,11 @@ export async function POST(request: NextRequest) {
         locale: data.locale,
         signal,
       }),
-      fallbackData: buildDeterministicDailyPlanFallback(context, data.locale),
+      fallbackData: buildDeterministicDailyPlanFallback(
+        context,
+        data.locale,
+        data.scheduleNote
+      ),
     }),
   });
 }

@@ -12,6 +12,7 @@ import {
   SUSTAINABILITY_GOALS_LIST,
   WIZARD_SELECT_CONTROL_CLASS,
 } from "@/lib/personalization/form-shared";
+import { resolveEffectiveRoundTripKm } from "@/lib/personalization/profile-storage";
 import type {
   BudgetTier,
   CommuteMode,
@@ -544,7 +545,8 @@ function StepGoalsSummary({
           </p>
           <p>
             <span className="text-muted-foreground">Commute: </span>
-            {phase04Dict.commuteModes[draft.primaryCommute]} · {draft.dailyCommuteKm} km ×{" "}
+            {phase04Dict.commuteModes[draft.primaryCommute]} ·{" "}
+            {resolveEffectiveRoundTripKm(draft)} km/day round-trip ×{" "}
             {draft.commuteDaysPerWeek ?? 5}d/wk
           </p>
           <p>

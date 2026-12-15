@@ -24,6 +24,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SELECT_CONTROL_CLASS } from "@/lib/personalization/form-shared";
 import type { BudgetTier } from "@/types/domain";
 
 export function CommunityView() {
@@ -184,7 +185,7 @@ export function CommunityView() {
 
         <CardContent className="space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label htmlFor="comm-type" className="text-xs">
                 {locale === "hi" ? "समुदाय प्रकार" : "Community Type"}
               </Label>
@@ -194,7 +195,7 @@ export function CommunityView() {
                 onChange={(e) =>
                   setCommunityType(e.target.value as typeof communityType)
                 }
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                className={SELECT_CONTROL_CLASS}
               >
                 <option value="residential_society">
                   {locale === "hi" ? "रिहायशी सोसायटी (RWA)" : "Residential Society"}
@@ -230,7 +231,7 @@ export function CommunityView() {
               />
             </div>
 
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label htmlFor="comm-budget" className="text-xs">
                 {locale === "hi" ? "बजट" : "Budget"}
               </Label>
@@ -238,7 +239,7 @@ export function CommunityView() {
                 id="comm-budget"
                 value={budgetTier}
                 onChange={(e) => setBudgetTier(e.target.value as BudgetTier)}
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                className={SELECT_CONTROL_CLASS}
               >
                 <option value="free">
                   {locale === "hi" ? "शून्य बजट" : "Zero Budget"}
@@ -261,7 +262,7 @@ export function CommunityView() {
             }
           >
             <div className="mt-1 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label htmlFor="comm-time" className="text-xs">
                   {locale === "hi" ? "समय-सीमा" : "Timeframe"}
                 </Label>
@@ -269,7 +270,7 @@ export function CommunityView() {
                   id="comm-time"
                   value={timeframe}
                   onChange={(e) => setTimeframe(e.target.value as typeof timeframe)}
-                  className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                  className={SELECT_CONTROL_CLASS}
                 >
                   <option value="immediate_48h">
                     {locale === "hi" ? "तत्काल (48 घंटे)" : "Immediate (48h)"}

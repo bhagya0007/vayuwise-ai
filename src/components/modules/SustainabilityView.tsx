@@ -25,6 +25,7 @@ import { toAiLocationPayload } from "@/lib/ai/client";
 import type { AiSustainabilityResponse } from "@/lib/ai/schemas";
 import { evaluateSustainabilityTransportSwap } from "@/lib/impact/sustainability-swap";
 import { computeSustainabilityProgressScore } from "@/lib/impact/progress-engine";
+import { SELECT_CONTROL_CLASS } from "@/lib/personalization/form-shared";
 import {
   resolveEffectiveRoundTripKm,
   toGeminiSharedProfile,
@@ -97,6 +98,46 @@ export function SustainabilityView() {
     recommendationFingerprint,
     addToast,
   });
+
+  const getCostBadgeLabel = (cost: "free" | "low_cost" | "investment") => {
+    if (cost === "free") {
+      return locale === "hi" ? "निःशुल्क (कोई खरीद नहीं)" : "Free (Verified Zero-Cost)";
+    }
+    if (cost === "low_cost") {
+      return locale === "hi" ? "कम खर्च (अनुमानित लागत)" : "Low-Cost (Est. Fare/Basics)";
+    }
+    return locale === "hi" ? "अनुमानित खर्च (उपकरण/खरीद)" : "Estimated Cost (Upgrade)";
+  };
+
+  const getDomainBadgeLabel = (domain: string) => {
+    if (locale === "hi") {
+      switch (domain) {
+        case "daily_commute":
+          return "दैनिक यात्रा";
+        case "school_college_travel":
+          return "स्कूल व कॉलेज यात्रा";
+        case "household_energy":
+          return "घरेलू ऊर्जा";
+        case "waste_practices":
+          return "कचरा व दहन रोकथाम";
+        case "community_sustainability":
+          return "सामुदायिक पहल";
+        default:
+          return "सामान्य मार्गदर्शन";
+      }
+    }
+    return domain.replace(/_/g, " ");
+  };
+
+  const focusFilteredAlts = data
+    ? focusArea === "all"
+      ? data.alternatives
+      : data.alternatives.filter((alt) => alt.domain === focusArea)
+    : [];
+  const generalOutsideAlts =
+    data && focusArea !== "all"
+      ? data.alternatives.filter((alt) => alt.domain !== focusArea)
+      : [];
 
   const evaluateAltSwap = (alt: AiSustainabilityResponse["alternatives"][number]) =>
     evaluateSustainabilityTransportSwap({
@@ -203,7 +244,7 @@ export function SustainabilityView() {
 
         <CardContent className="space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label htmlFor="sus-focus-select" className="text-xs">
                 {locale === "hi" ? "मुख्य क्षेत्र" : "Focus Area"}
               </Label>
@@ -211,7 +252,7 @@ export function SustainabilityView() {
                 id="sus-focus-select"
                 value={focusArea}
                 onChange={(e) => setFocusArea(e.target.value as typeof focusArea)}
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                className={SELECT_CONTROL_CLASS}
               >
                 <option value="all">
                   {locale === "hi" ? "सभी श्रेणियाँ" : "All Categories"}
@@ -234,7 +275,7 @@ export function SustainabilityView() {
               </select>
             </div>
 
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label htmlFor="sus-budget-select" className="text-xs">
                 {locale === "hi" ? "बजट स्तर" : "Budget"}
               </Label>
@@ -242,7 +283,7 @@ export function SustainabilityView() {
                 id="sus-budget-select"
                 value={budgetTier}
                 onChange={(e) => setBudgetTier(e.target.value as BudgetTier)}
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                className={SELECT_CONTROL_CLASS}
               >
                 <option value="free">
                   {locale === "hi" ? "शून्य-खर्च उपाय" : "Zero-Cost Actions"}
@@ -323,7 +364,7 @@ export function SustainabilityView() {
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {data.alternatives.map((alt) => {
+            {focusFilteredAlts.map((alt) => {
               const swap = evaluateAltSwap(alt);
               const detPreview = swap.quantified ? swap.comparison ?? null : null;
 
@@ -333,14 +374,14 @@ export function SustainabilityView() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Badge variant="secondary" className="gap-1 capitalize">
                         <Leaf className="size-3" aria-hidden="true" />
-                        {alt.domain.replace(/_/g, " ")}
+                        {getDomainBadgeLabel(alt.domain)}
                       </Badge>
-                      <div className="flex gap-1.5">
+                      <div className="flex flex-wrap gap-1.5">
                         <Badge variant="outline">
                           {alt.feasibility}
                         </Badge>
                         <Badge variant="outline">
-                          {alt.relativeCost.replace("_", " ")}
+                          {getCostBadgeLabel(alt.relativeCost)}
                         </Badge>
                       </div>
                     </div>
@@ -456,6 +497,31 @@ export function SustainabilityView() {
               );
             })}
           </div>
+
+          {focusFilteredAlts.length === 0 && generalOutsideAlts.length > 0 ? (
+            <div className="rounded-xl border border-border bg-muted/25 p-4 text-xs text-muted-foreground">
+              <p className="font-medium text-foreground">
+                {locale === "hi"
+                  ? "वर्तमान परिणाम में चयनित श्रेणी के लिए सीधा विकल्प नहीं है। श्रेणी-विशिष्ट सुझाव पाने के लिए 'विकल्प सुझाएँ' दबाएँ।"
+                  : "No matching items in the previously generated list for this category. Click Suggest Alternatives to generate category-specific guidance."}
+              </p>
+              <details className="mt-2">
+                <summary className="cursor-pointer font-medium text-primary">
+                  {locale === "hi"
+                    ? `सामान्य मार्गदर्शन (चयनित श्रेणी से बाहर, ${generalOutsideAlts.length})`
+                    : `General Guidance (Outside selected focus, ${generalOutsideAlts.length})`}
+                </summary>
+                <ul className="mt-2 list-disc space-y-1 pl-4">
+                  {generalOutsideAlts.map((g) => (
+                    <li key={g.id}>
+                      <strong>{getDomainBadgeLabel(g.domain)}:</strong> {g.suggestedAlternative}{" "}
+                      ({getCostBadgeLabel(g.relativeCost)})
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </div>
+          ) : null}
         </div>
       ) : (
         <EmptyStateCard

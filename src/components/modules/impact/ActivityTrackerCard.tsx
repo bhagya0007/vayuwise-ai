@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getActivityAuditMetadata } from "@/lib/impact/activity-tracker";
 import { formatSignedCo2eDiff } from "@/lib/impact/transport-calculator";
+import { SELECT_CONTROL_CLASS } from "@/lib/personalization/form-shared";
 import type {
   ActivityType,
   CommuteDistanceBasis,
@@ -192,7 +193,7 @@ export function ActivityTrackerCard({
         </div>
 
         <form onSubmit={handleAdd} className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-          <div className="space-y-1.5 sm:col-span-4">
+          <div className="min-w-0 space-y-1.5 sm:col-span-4">
             <Label htmlFor="act-type">
               {locale === "hi" ? "गतिविधि प्रकार" : "Action Type"}
             </Label>
@@ -200,7 +201,7 @@ export function ActivityTrackerCard({
               id="act-type"
               value={activityType}
               onChange={(e) => setActivityType(e.target.value as ActivityType)}
-              className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              className={SELECT_CONTROL_CLASS}
             >
               {ACTIVITY_TYPES.map((t) => (
                 <option key={t} value={t}>

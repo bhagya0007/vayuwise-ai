@@ -191,6 +191,9 @@ export function AssistantView() {
     if (res.aborted) return;
 
     if (!res.ok || !res.payload) {
+      if (appendUser) {
+        setInput((curr) => (curr.trim().length > 0 ? curr : trimmed));
+      }
       if (res.error) {
         setErrorState({ ...res.error, lastPrompt: trimmed });
       }
@@ -392,6 +395,7 @@ export function AssistantView() {
             <AiErrorRecoveryCard
               message={errorState.message}
               errorCode={errorState.errorCode}
+              preservedPrompt={errorState.lastPrompt}
               onRetry={() => void sendPrompt(errorState.lastPrompt, false)}
               onUseFallback={handleUseFallback}
               hasFallback={Boolean(errorState.fallback)}

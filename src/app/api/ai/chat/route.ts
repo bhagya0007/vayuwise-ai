@@ -30,7 +30,11 @@ export async function POST(request: NextRequest) {
           locale: data.locale,
           signal,
         }),
-        fallbackData: buildDeterministicChatFallback(context, data.locale),
+        fallbackData: buildDeterministicChatFallback(
+        context,
+        data.locale,
+        data.message
+      ),
       };
     },
   });

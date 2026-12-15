@@ -194,12 +194,14 @@ export function WhyRecommendationToggle({
 export function AiErrorRecoveryCard({
   message,
   errorCode,
+  preservedPrompt,
   onRetry,
   onUseFallback,
   hasFallback,
 }: {
   message: string;
   errorCode?: string;
+  preservedPrompt?: string;
   onRetry?: () => void;
   onUseFallback?: () => void;
   hasFallback: boolean;
@@ -217,6 +219,12 @@ export function AiErrorRecoveryCard({
               Gemini AI Unavailable{errorCode ? ` (${errorCode})` : ""}
             </p>
             <p className="text-muted-foreground">{message}</p>
+            {preservedPrompt ? (
+              <p className="text-xs text-foreground/85">
+                <span className="font-medium">Preserved prompt:</span>{" "}
+                {preservedPrompt}
+              </p>
+            ) : null}
           </div>
         </div>
 

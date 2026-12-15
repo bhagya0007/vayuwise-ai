@@ -295,6 +295,7 @@ export interface LowerExposureWindowResult {
   available: boolean;
   windowHours: 1 | 2;
   bestWindow: ExposureWindowCandidate | null;
+  lowestDaytimeWindow?: ExposureWindowCandidate | null;
   practicalWindow: ExposureWindowCandidate | null;
   practicalWindowNoteEn: string;
   practicalWindowNoteHi: string;
@@ -455,31 +456,39 @@ export function findRelativelyLowerExposureWindows(
   let practicalWindowNoteEn: string;
   let practicalWindowNoteHi: string;
 
+  const bestWithTz = formatWindowWithDateAndTz(best.startIso, best.endIso, tz);
+  const lowestDaytimeWithTz = lowestDaytime
+    ? formatWindowWithDateAndTz(lowestDaytime.startIso, lowestDaytime.endIso, tz)
+    : null;
+
   if (practicalWindow) {
-    const formatted = formatWindowRangeInTz(
+    const formatted = formatWindowWithDateAndTz(
       practicalWindow.startIso,
       practicalWindow.endIso,
       tz
     );
     practicalWindowNoteEn =
       practicalWindow.averageUsAqi >= 101
-        ? `Practical daytime errand window: ${formatted} (avg US AQI ${practicalWindow.averageUsAqi}; keep exertion light and sensitive groups cautious).`
-        : `Practical active window: ${formatted} (avg US AQI ${practicalWindow.averageUsAqi}). Avoid heavy traffic corridors.`;
+        ? `Lowest practical daytime window: ${formatted} (modeled avg US AQI ${practicalWindow.averageUsAqi}; relatively lower exposure only — not safe air; keep exertion light and sensitive groups cautious).`
+        : `Lowest practical active window: ${formatted} (modeled avg US AQI ${practicalWindow.averageUsAqi}; relatively lower exposure only — avoid heavy traffic corridors).`;
     practicalWindowNoteHi =
       practicalWindow.averageUsAqi >= 101
-        ? `व्यावहारिक दिन की अवधि: ${formatted} (औसत US AQI ${practicalWindow.averageUsAqi}; श्रम हल्का रखें और संवेदनशील सदस्य सतर्क रहें)।`
-        : `व्यावहारिक सक्रिय अवधि: ${formatted} (औसत US AQI ${practicalWindow.averageUsAqi})। व्यस्त सड़कों से बचें।`;
+        ? `दिन की सबसे कम सापेक्ष अवधि: ${formatted} (मॉडल्ड औसत US AQI ${practicalWindow.averageUsAqi}; केवल अपेक्षाकृत कम संपर्क — सुरक्षित हवा नहीं; श्रम हल्का रखें)।`
+        : `दिन की सबसे कम सक्रिय अवधि: ${formatted} (मॉडल्ड औसत US AQI ${practicalWindow.averageUsAqi}; अपेक्षाकृत कम संपर्क — व्यस्त सड़कों से बचें)।`;
   } else {
-    practicalWindowNoteEn =
-      "No suitable low-AQI daytime window exists (active hours 07:00–20:00 stay Unhealthy); postpone non-essential errands or shift indoors rather than heading out during overnight forecast dips.";
-    practicalWindowNoteHi =
-      "दिन के व्यावहारिक घंटों (07:00–20:00) में कोई सुरक्षित कम-प्रदूषण अवधि नहीं है; देर रात की गिरावट पर बाहर जाने के बजाय गैर-जरूरी काम टालें या इनडोर विकल्प अपनाएं।";
+    const fallbackComparison = lowestDaytime && lowestDaytimeWithTz
+      ? { label: lowestDaytimeWithTz, aqi: lowestDaytime.averageUsAqi, scope: "daytime (07:00–20:00)" }
+      : { label: bestWithTz, aqi: best.averageUsAqi, scope: "24h/48h forecast" };
+
+    practicalWindowNoteEn = `Lowest relative ${fallbackComparison.scope} window: ${fallbackComparison.label} (modeled avg US AQI ${fallbackComparison.aqi}). Remains Unhealthy — relatively lower exposure is not safe air; postpone strenuous outdoor activity.`;
+    practicalWindowNoteHi = `सबसे कम सापेक्ष अवधि: ${fallbackComparison.label} (मॉडल्ड औसत US AQI ${fallbackComparison.aqi})। स्तर अस्वस्थ है — अपेक्षाकृत कम संपर्क सुरक्षित हवा नहीं है; भारी बाहरी गतिविधि टालें।`;
   }
 
   return {
     available: true,
     windowHours,
     bestWindow: best,
+    lowestDaytimeWindow: lowestDaytime,
     practicalWindow,
     practicalWindowNoteEn,
     practicalWindowNoteHi,
@@ -845,29 +854,39 @@ function buildWindowInsight(
   locale: Locale
 ): AirQualityInsightCard {
   const isHi = locale === "hi";
-  const pw = lowerWindow.practicalWindow;
-  const practicalTime = pw ? formatWindowRangeInTz(pw.startIso, pw.endIso, tz) : null;
+  const resolvedTz = tz || "UTC";
+  const referenceWindow =
+    lowerWindow.practicalWindow ??
+    lowerWindow.lowestDaytimeWindow ??
+    lowerWindow.bestWindow;
+  const refTime = referenceWindow
+    ? formatWindowWithDateAndTz(
+        referenceWindow.startIso,
+        referenceWindow.endIso,
+        resolvedTz
+      )
+    : null;
   const lowTime = lowerWindow.bestWindow
-    ? formatWindowRangeInTz(
+    ? formatWindowWithDateAndTz(
         lowerWindow.bestWindow.startIso,
         lowerWindow.bestWindow.endIso,
-        tz
+        resolvedTz
       )
     : isHi
       ? "अनिश्चित"
       : "Unavailable";
 
   const value =
-    practicalTime && pw
-      ? `${practicalTime} (~${pw.averageUsAqi} AQI)`
+    refTime && referenceWindow
+      ? `${refTime} (~${referenceWindow.averageUsAqi} US AQI)`
       : isHi
         ? "इनडोर प्राथमिकता / टालें"
         : "Indoors Recommended";
 
   const detail = lowerWindow.bestWindow
     ? isHi
-      ? `मॉडल न्यूनतम अवधि: ${lowTime} (~${lowerWindow.bestWindow.averageUsAqi} AQI)। ${lowerWindow.practicalWindowNoteHi}`
-      : `Forecast lowest: ${lowTime} (~${lowerWindow.bestWindow.averageUsAqi} AQI). ${lowerWindow.practicalWindowNoteEn}`
+      ? `न्यूनतम सापेक्ष अवधि: ${lowTime} (मॉडल्ड US AQI ${lowerWindow.bestWindow.averageUsAqi})। ${lowerWindow.practicalWindowNoteHi}`
+      : `Lowest relative window: ${lowTime} (modeled US AQI ${lowerWindow.bestWindow.averageUsAqi}; not safe air). ${lowerWindow.practicalWindowNoteEn}`
     : lowerWindow.cautionEn;
 
   return {
@@ -875,7 +894,10 @@ function buildWindowInsight(
     label: isHi ? "पूर्वानुमान न्यूनतम व व्यावहारिक समय" : "Forecast Low vs Practical Window",
     value,
     detail,
-    tone: pw && !lowerWindow.postponeOutdoorExercise ? "positive" : "caution",
+    tone:
+      lowerWindow.practicalWindow && !lowerWindow.postponeOutdoorExercise
+        ? "positive"
+        : "caution",
   };
 }
 
@@ -983,6 +1005,20 @@ export function formatWindowRangeInTz(
     return `${startMeta.shortDate}, ${startTime} – ${endTime}`;
   }
   return `${startTime} – ${endTime}`;
+}
+
+/**
+ * Formats a window including explicit calendar date and IANA timezone
+ * (e.g., "10 Apr, 13:00 – 15:00 (Asia/Kolkata)") for unambiguous exposure comparison.
+ */
+export function formatWindowWithDateAndTz(
+  startIso: string,
+  endIso: string,
+  timezone: string
+): string {
+  const tz = timezone || "UTC";
+  const rangeWithDate = formatWindowRangeInTz(startIso, endIso, tz, true);
+  return `${rangeWithDate} (${tz})`;
 }
 
 export function formatDateTimeInTz(iso: string, timezone: string): string {

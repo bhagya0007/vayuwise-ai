@@ -33,6 +33,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAiModuleRequest } from "@/hooks/useAiModuleRequest";
 import { useAirQualityForecast } from "@/hooks/useAirQualityForecast";
+import { SELECT_CONTROL_CLASS } from "@/lib/personalization/form-shared";
 import { toAiLocationPayload } from "@/lib/ai/client";
 import type { AiIndoorAirResponse } from "@/lib/ai/schemas";
 import {
@@ -318,7 +319,7 @@ export function IndoorAirView() {
 
         <CardContent className="space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label htmlFor="indoor-room-select" className="text-xs">
                 {locale === "hi" ? "कमरा" : "Room"}
               </Label>
@@ -326,7 +327,7 @@ export function IndoorAirView() {
                 id="indoor-room-select"
                 value={roomFocus}
                 onChange={(e) => setRoomFocus(e.target.value as typeof roomFocus)}
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                className={SELECT_CONTROL_CLASS}
               >
                 <option value="whole_home">
                   {locale === "hi" ? "पूरा घर" : "Whole Home"}
@@ -346,7 +347,7 @@ export function IndoorAirView() {
               </select>
             </div>
 
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label htmlFor="indoor-room-size" className="text-xs">
                 {locale === "hi" ? "कमरे का आकार" : "Room Size"}
               </Label>
@@ -354,7 +355,7 @@ export function IndoorAirView() {
                 id="indoor-room-size"
                 value={roomSize}
                 onChange={(e) => setRoomSize(e.target.value as RoomSizeCategory)}
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                className={SELECT_CONTROL_CLASS}
               >
                 <option value="compact_bedroom">
                   {locale === "hi" ? "छोटा कमरा (~10–15 m²)" : "Compact Bedroom (~10–15 m²)"}
@@ -368,7 +369,7 @@ export function IndoorAirView() {
               </select>
             </div>
 
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label htmlFor="indoor-cooking-select" className="text-xs">
                 {locale === "hi" ? "रसोई प्रणाली" : "Cooking Setup"}
               </Label>
@@ -378,7 +379,7 @@ export function IndoorAirView() {
                 onChange={(e) =>
                   setCookingOverride(e.target.value as CookingPractice)
                 }
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                className={SELECT_CONTROL_CLASS}
               >
                 {(
                   Object.entries(phase04Dict.cookingPractices) as [
@@ -393,7 +394,7 @@ export function IndoorAirView() {
               </select>
             </div>
 
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label htmlFor="indoor-budget-select" className="text-xs">
                 {locale === "hi" ? "बजट" : "Budget"}
               </Label>
@@ -401,7 +402,7 @@ export function IndoorAirView() {
                 id="indoor-budget-select"
                 value={effectiveBudgetTier}
                 onChange={(e) => setBudgetOverride(e.target.value as BudgetTier)}
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                className={SELECT_CONTROL_CLASS}
               >
                 <option value="free">
                   {locale === "hi" ? "शून्य-खर्च आदतें" : "Zero-Cost Habits"}

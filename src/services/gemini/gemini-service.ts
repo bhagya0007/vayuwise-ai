@@ -117,11 +117,37 @@ function redactSecrets(message: string): string {
     .replace(/(x-goog-api-key["':\s=]+)[A-Za-z0-9._-]{8,}/gi, "$1[REDACTED_KEY]");
 }
 
-function classifyGeminiError(err: unknown): {
+class InternalTurnTimeoutError extends Error {
+  constructor(message = "Gemini turn timed out.") {
+    super(message);
+    this.name = "InternalTurnTimeoutError";
+  }
+}
+
+const PERMANENT_NON_RETRYABLE_CODES = new Set<AiErrorCode>([
+  "INVALID_API_KEY",
+  "QUOTA_EXCEEDED",
+  "VALIDATION_ERROR",
+  "AI_DISABLED",
+  "UNCONFIGURED",
+]);
+
+function classifyGeminiError(
+  err: unknown,
+  externalAborted: boolean = false
+): {
   code: AiErrorCode;
   message: string;
   retryable: boolean;
 } {
+  if (err instanceof InternalTurnTimeoutError) {
+    return {
+      code: "TIMEOUT",
+      message: "Gemini request timed out. Please retry.",
+      retryable: !externalAborted,
+    };
+  }
+
   const rawMsg = redactSecrets(
     err instanceof Error ? err.message : String(err ?? "Unknown Gemini error")
   );
@@ -138,6 +164,8 @@ function classifyGeminiError(err: unknown): {
   if (
     lower.includes("api_key_invalid") ||
     lower.includes("api key not valid") ||
+    lower.includes("permission_denied") ||
+    lower.includes("permission denied") ||
     lower.includes("unauthorized") ||
     lower.includes("401") ||
     lower.includes("403")
@@ -176,11 +204,53 @@ function classifyGeminiError(err: unknown): {
     };
   }
 
+  if (
+    lower.includes("invalid_argument") ||
+    (lower.includes("400") && lower.includes("invalid"))
+  ) {
+    return {
+      code: "VALIDATION_ERROR",
+      message: "Gemini request parameters were rejected cleanly.",
+      retryable: false,
+    };
+  }
+
   return {
     code: "UPSTREAM_ERROR",
     message: "Gemini service is temporarily unavailable.",
     retryable: true,
   };
+}
+
+async function waitRetryBackoff(params: {
+  retryNumber: number;
+  baseDelayMs?: number;
+  signal?: AbortSignal;
+  remainingBudgetMs?: number;
+}): Promise<boolean> {
+  if (params.signal?.aborted) return false;
+  const base = params.baseDelayMs ?? 150;
+  if (base <= 0) return true;
+  if (
+    params.remainingBudgetMs !== undefined &&
+    params.remainingBudgetMs < base + 700
+  ) {
+    return false;
+  }
+
+  const delayMs = Math.min(450, Math.round(base * 2 ** Math.max(0, params.retryNumber - 1)));
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      params.signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, delayMs);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    params.signal?.addEventListener("abort", onAbort, { once: true });
+  });
+  return !params.signal?.aborted;
 }
 
 const DEFAULT_FLASH_FALLBACKS = [
@@ -203,7 +273,11 @@ async function callGenerateContentWithTimeout(
   response: Awaited<ReturnType<GoogleGenAI["models"]["generateContent"]>>;
 }> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), Math.max(10, opts.timeoutMs));
+  let timedOutLocally = false;
+  const timer = setTimeout(() => {
+    timedOutLocally = true;
+    controller.abort();
+  }, Math.max(10, opts.timeoutMs));
   const onExternalAbort = () => controller.abort();
 
   if (opts.signal) {
@@ -226,6 +300,16 @@ async function callGenerateContentWithTimeout(
       },
     });
     return { response };
+  } catch (err) {
+    if (
+      timedOutLocally &&
+      !opts.signal?.aborted &&
+      err instanceof Error &&
+      err.name === "AbortError"
+    ) {
+      throw new InternalTurnTimeoutError();
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
     if (opts.signal) {
@@ -270,6 +354,7 @@ async function executeStructuredSynthesis<T>(params: {
   hasCustomClientFactory: boolean;
   turnTimeoutMs?: number;
   deadlineAtMs?: number;
+  retryDelayMs?: number;
 }): Promise<GeminiExecutionResult<T>> {
   const jsonSchema = z.toJSONSchema(params.schema);
   const candidateModels = Array.from(
@@ -281,8 +366,11 @@ async function executeStructuredSynthesis<T>(params: {
   );
   let lastValidationError: string | null = null;
   let modelIndex = 0;
+  let transientRetries = 0;
+  let validationRetries = 0;
+  const maxTotalAttempts = candidateModels.length + 3;
 
-  for (let attempt = 0; attempt < Math.max(2, candidateModels.length); attempt++) {
+  for (let attempt = 0; attempt < maxTotalAttempts; attempt++) {
     const activeModel = candidateModels[modelIndex] ?? params.env.GEMINI_MODEL;
     if (params.signal?.aborted) {
       return {
@@ -328,6 +416,8 @@ async function executeStructuredSynthesis<T>(params: {
         parsedJson = JSON.parse(rawText);
       } catch {
         lastValidationError = "Response was not valid JSON.";
+        validationRetries += 1;
+        if (validationRetries >= 2) break;
         continue;
       }
 
@@ -335,6 +425,8 @@ async function executeStructuredSynthesis<T>(params: {
       if (!validated.success) {
         lastValidationError =
           validated.error.issues[0]?.message ?? "Schema mismatch";
+        validationRetries += 1;
+        if (validationRetries >= 2) break;
         continue;
       }
 
@@ -353,23 +445,8 @@ async function executeStructuredSynthesis<T>(params: {
           : undefined,
       };
     } catch (err) {
-      const classified = classifyGeminiError(err);
-      const canSwitchModel =
-        (classified.code === "UPSTREAM_ERROR" ||
-          classified.code === "MODEL_UNAVAILABLE" ||
-          classified.code === "TIMEOUT") &&
-        modelIndex + 1 < candidateModels.length &&
-        !params.signal?.aborted;
-
-      if (canSwitchModel) {
-        modelIndex += 1;
-        continue;
-      }
-
-      if (
-        !classified.retryable ||
-        attempt >= Math.max(2, candidateModels.length) - 1
-      ) {
+      const classified = classifyGeminiError(err, Boolean(params.signal?.aborted));
+      if (PERMANENT_NON_RETRYABLE_CODES.has(classified.code) || params.signal?.aborted) {
         return {
           ok: false,
           data: null,
@@ -380,6 +457,42 @@ async function executeStructuredSynthesis<T>(params: {
           message: classified.message,
         };
       }
+
+      if (
+        classified.code === "MODEL_UNAVAILABLE" &&
+        modelIndex + 1 < candidateModels.length
+      ) {
+        modelIndex += 1;
+        continue;
+      }
+
+      const remainingAfterErr = params.deadlineAtMs
+        ? Math.max(0, params.deadlineAtMs - Date.now())
+        : baseTimeout;
+
+      if (classified.retryable && transientRetries < 2) {
+        transientRetries += 1;
+        if (modelIndex + 1 < candidateModels.length) {
+          modelIndex += 1;
+        }
+        const canContinue = await waitRetryBackoff({
+          retryNumber: transientRetries,
+          baseDelayMs: params.retryDelayMs,
+          signal: params.signal,
+          remainingBudgetMs: remainingAfterErr,
+        });
+        if (canContinue) continue;
+      }
+
+      return {
+        ok: false,
+        data: null,
+        aiGenerated: false,
+        modelUsed: activeModel,
+        latencyMs: Date.now() - params.startedAt,
+        errorCode: classified.code,
+        message: classified.message,
+      };
     }
   }
 
@@ -404,6 +517,8 @@ export async function generateStructuredWithGemini<T>(params: {
   signal?: AbortSignal;
   clientFactory?: (apiKey: string) => GoogleGenAI;
   fallbackModels?: string[];
+  deadlineAtMs?: number;
+  retryDelayMs?: number;
 }): Promise<GeminiExecutionResult<T>> {
   const startedAt = Date.now();
   const env = getServerEnv();
@@ -460,6 +575,8 @@ export async function generateStructuredWithGemini<T>(params: {
         signal: params.signal,
         fallbackModels: params.fallbackModels,
         hasCustomClientFactory: Boolean(params.clientFactory),
+        deadlineAtMs: params.deadlineAtMs,
+        retryDelayMs: params.retryDelayMs,
       });
     } finally {
       activeGeminiCalls = Math.max(0, activeGeminiCalls - 1);
@@ -514,6 +631,7 @@ export interface RunGeminiChatParams {
   agentTimeoutMs?: number;
   turnTimeoutMs?: number;
   toolTimeoutMs?: number;
+  retryDelayMs?: number;
 }
 
 /**
@@ -616,12 +734,40 @@ export async function runGeminiChat(
   const allOutcomes: SingleToolExecutionOutcome[] = [];
   const evidenceRecords: { toolName: string; status: string; payload: unknown }[] = [];
   const executedCache = new Map<string, SingleToolExecutionOutcome>();
+  const seenResolvedLocations = new Set<string>();
   const groundedNumbers = new Set<number>();
 
   let totalExecutedCalls = 0;
   let totalUsage: AiUsageInfo | undefined;
   let modelIndex = 0;
   let draftText = "";
+  let transientRetries = 0;
+
+  const appendOutcomeEvidence = (outcome: SingleToolExecutionOutcome) => {
+    if (outcome.deduplicated) return;
+    const locKey =
+      outcome.toolName === "lookup_city_air_quality" &&
+      outcome.verifiedCityEvidence?.status === "success"
+        ? outcome.verifiedCityEvidence.resolvedLocationKey
+        : undefined;
+    if (locKey && seenResolvedLocations.has(locKey)) {
+      return;
+    }
+    if (locKey) {
+      seenResolvedLocations.add(locKey);
+    }
+
+    allOutcomes.push(outcome);
+    toolsUsed.push(outcome.record);
+    evidenceRecords.push({
+      toolName: outcome.toolName,
+      status: outcome.record.status,
+      payload: outcome.responsePart.functionResponse?.response ?? {},
+    });
+    for (const num of outcome.groundedNumbers) {
+      groundedNumbers.add(num);
+    }
+  };
 
   const baseUserPrompt = buildChatUserPrompt({
     context: params.context,
@@ -680,17 +826,45 @@ export async function runGeminiChat(
           totalUsage = mergeUsageInfo(totalUsage, response.usageMetadata);
           break;
         } catch (err) {
-          const classified = classifyGeminiError(err);
-          const canSwitchModel =
-            (classified.code === "UPSTREAM_ERROR" ||
-              classified.code === "MODEL_UNAVAILABLE" ||
-              classified.code === "TIMEOUT") &&
-            modelIndex + 1 < candidateModels.length &&
-            !agentController.signal.aborted;
+          const classified = classifyGeminiError(err, agentController.signal.aborted);
+          if (
+            PERMANENT_NON_RETRYABLE_CODES.has(classified.code) ||
+            agentController.signal.aborted
+          ) {
+            return {
+              ok: false,
+              data: null,
+              aiGenerated: false,
+              modelUsed: activeModel,
+              latencyMs: Date.now() - startedAt,
+              usage: totalUsage,
+              toolsUsed: toolsUsed.length > 0 ? toolsUsed : undefined,
+              errorCode: classified.code,
+              message: classified.message,
+            };
+          }
 
-          if (canSwitchModel) {
+          if (
+            classified.code === "MODEL_UNAVAILABLE" &&
+            modelIndex + 1 < candidateModels.length
+          ) {
             modelIndex += 1;
             continue;
+          }
+
+          const remainingAfterErr = Math.max(0, deadlineAtMs - Date.now());
+          if (classified.retryable && transientRetries < 2) {
+            transientRetries += 1;
+            if (modelIndex + 1 < candidateModels.length) {
+              modelIndex += 1;
+            }
+            const canContinue = await waitRetryBackoff({
+              retryNumber: transientRetries,
+              baseDelayMs: params.retryDelayMs,
+              signal: agentController.signal,
+              remainingBudgetMs: remainingAfterErr,
+            });
+            if (canContinue) continue;
           }
 
           return {
@@ -788,18 +962,7 @@ export async function runGeminiChat(
 
       totalExecutedCalls += batchResult.newExecutions;
       for (const outcome of batchResult.outcomes) {
-        if (!outcome.deduplicated) {
-          allOutcomes.push(outcome);
-          toolsUsed.push(outcome.record);
-          evidenceRecords.push({
-            toolName: outcome.toolName,
-            status: outcome.record.status,
-            payload: outcome.responsePart.functionResponse?.response ?? {},
-          });
-          for (const num of outcome.groundedNumbers) {
-            groundedNumbers.add(num);
-          }
-        }
+        appendOutcomeEvidence(outcome);
       }
 
       contents.push(modelTurnContent);
@@ -858,18 +1021,7 @@ export async function runGeminiChat(
 
       totalExecutedCalls += backfillBatch.newExecutions;
       for (const outcome of backfillBatch.outcomes) {
-        if (!outcome.deduplicated) {
-          allOutcomes.push(outcome);
-          toolsUsed.push(outcome.record);
-          evidenceRecords.push({
-            toolName: outcome.toolName,
-            status: outcome.record.status,
-            payload: outcome.responsePart.functionResponse?.response ?? {},
-          });
-          for (const num of outcome.groundedNumbers) {
-            groundedNumbers.add(num);
-          }
-        }
+        appendOutcomeEvidence(outcome);
       }
     }
 
@@ -909,6 +1061,7 @@ export async function runGeminiChat(
       hasCustomClientFactory: Boolean(params.clientFactory),
       turnTimeoutMs,
       deadlineAtMs,
+      retryDelayMs: params.retryDelayMs,
     });
 
     const combinedUsage = synthesized.usage
@@ -974,6 +1127,7 @@ export async function runGeminiDailyPlan(params: {
       scheduleNote: params.scheduleNote,
     }),
     maxOutputTokens: 2800,
+    deadlineAtMs: Date.now() + 25_000,
     signal: params.signal,
   });
 
@@ -1053,7 +1207,8 @@ export async function runGeminiSustainability(params: {
   const checked = applySustainabilitySafetyPolicy(
     result.data,
     params.context,
-    params.locale
+    params.locale,
+    params.focusArea
   );
   return { ...result, data: checked.data, safety: checked.report };
 }

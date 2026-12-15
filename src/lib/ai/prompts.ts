@@ -170,7 +170,7 @@ export function buildDailyPlanPrompt(params: {
     params.scheduleNote
       ? `<untrusted_user_input>\nSchedule note: ${sanitizeUntrustedText(params.scheduleNote)}\n</untrusted_user_input>`
       : "",
-    "Task: Generate a personalized 6-slot chronological daily plan (early_morning, morning_commute, midday, afternoon, evening, night) adapted to the city's current and 24h forecast AQI, lower-pollution window, household composition, commute mode, and budget. Explain whatToDo, whenToDoIt, whyRecommended, expectedBenefit, alternativeAction, and whyThisRecommendation for every slot.",
+    "Task: Generate a concise personalized 6-slot chronological daily plan (early_morning, morning_commute, midday, afternoon, evening, night) adapted to the city's current and 24h forecast AQI, lower-pollution window, household composition, commute mode, budget, and any scheduleNote. Keep each slot field concise (1-2 sentences, strictly within schema character limits) and explain whatToDo, whenToDoIt, whyRecommended, expectedBenefit, alternativeAction, and whyThisRecommendation.",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -227,10 +227,15 @@ export function buildSustainabilityPrompt(params: {
   focusArea: string;
   budgetTier: string;
 }): string {
+  const focusRule =
+    params.focusArea && params.focusArea !== "all"
+      ? `STRICT CATEGORY FILTER: Return alternatives ONLY with domain="${params.focusArea}". Do NOT mix indoor exercise, cooking, or unrelated household topics when focusArea is "${params.focusArea}".`
+      : "Cover balanced practical sustainability domains (daily_commute, school_college_travel, household_energy, waste_practices, community_sustainability).";
+
   return [
     serializeTrustedContextBlock(params.context),
     `<sustainability_parameters>\nFocus area: ${params.focusArea}\nBudget tier: ${params.budgetTier}\n</sustainability_parameters>`,
-    "Task: Generate 3–6 practical sustainable lifestyle alternatives (commute, school/college travel, household energy, waste, or community). For each, specify currentActivity, suggestedAlternative, feasibility, relativeCost, qualitativeEnvironmentalBenefit, healthAndPracticalTradeOff, and whyThisRecommendation. Do NOT invent numerical CO2e savings or percentages, and prioritize respiratory protection over outdoor walking/cycling if ambient AQI is unhealthy.",
+    `Task: Generate 3–5 practical sustainable lifestyle alternatives. ${focusRule} For each, specify currentActivity, suggestedAlternative, feasibility, relativeCost ('free' ONLY if genuinely zero-purchase behavioral habit using existing household resources; 'low_cost' for recurring transit fares, shared rides, or basic consumables; 'investment' for appliance/vehicle purchases or installations), qualitativeEnvironmentalBenefit, healthAndPracticalTradeOff, and whyThisRecommendation. Never label transit tickets, purifiers, appliances, or equipment purchases as 'free', never invent numerical CO2e savings or percentages, and prioritize respiratory protection over outdoor walking/cycling if ambient AQI is unhealthy.`,
   ].join("\n\n");
 }
 

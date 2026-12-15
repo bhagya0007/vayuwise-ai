@@ -160,7 +160,12 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             collapsed ? "justify-center" : "justify-between"
           )}
         >
-          <Link href="/" className="rounded-lg focus-visible:outline-none">
+          <Link
+            href="/"
+            aria-label={collapsed ? `VayuWise AI — ${dict.nav.home}` : undefined}
+            title={collapsed ? `VayuWise AI — ${dict.nav.home}` : undefined}
+            className="rounded-lg focus-visible:outline-2 focus-visible:outline-ring"
+          >
             <VayuLogo
               showText={!collapsed}
               subtitle={!collapsed ? dict.tagline : undefined}
@@ -225,14 +230,14 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="print:hidden sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur-md">
-          <div className="flex h-16 items-center justify-between gap-2 px-4 sm:px-6">
-            <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-16 items-center justify-between gap-1.5 px-2.5 sm:gap-2 sm:px-6">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
               <Button
                 ref={menuBtnRef}
                 type="button"
                 variant="outline"
                 size="icon-sm"
-                className="lg:hidden"
+                className="shrink-0 lg:hidden"
                 onClick={() => setMobileMenuOpen((prev) => !prev)}
                 aria-expanded={mobileMenuOpen}
                 aria-controls="workspace-mobile-nav"
@@ -247,27 +252,27 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               <Link
                 href="/"
                 aria-label="VayuWise AI Home"
-                className="lg:hidden"
+                className="shrink-0 lg:hidden"
               >
                 <VayuLogo showText={false} />
               </Link>
               <Link href="/dashboard" className="min-w-0 flex-1 overflow-hidden sm:flex-none">
-                <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-secondary-foreground">
+                <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-secondary px-2 py-1 text-[11px] font-medium text-secondary-foreground sm:gap-1.5 sm:px-2.5 sm:text-xs">
                   <MapPin
                     className="size-3 shrink-0 text-primary"
                     aria-hidden="true"
                   />
                   <span className="truncate">
                     {selectedLocation.name}
-                    {selectedLocation.region
-                      ? `, ${selectedLocation.region}`
-                      : ""}
+                    {selectedLocation.region ? (
+                      <span className="hidden sm:inline">, {selectedLocation.region}</span>
+                    ) : null}
                   </span>
                 </span>
               </Link>
             </div>
 
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
               <LocaleToggle />
               <ThemeToggle />
               <Link
@@ -300,7 +305,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 
         <main
           id="workspace-main"
-          className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 pb-24 sm:px-6 sm:py-7 lg:pb-8"
+          className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 pb-24 sm:px-6 sm:py-7 lg:pb-8"
         >
           {children}
         </main>

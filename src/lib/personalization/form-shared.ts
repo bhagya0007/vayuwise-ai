@@ -38,10 +38,10 @@ export const VENTILATION_PREFERENCES: readonly VentilationPreference[] = [
 ] as const;
 
 export const SELECT_CONTROL_CLASS =
-  "h-9 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring";
+  "h-9 w-full min-w-0 max-w-full truncate text-ellipsis rounded-lg border border-input bg-background px-2.5 pr-7 text-[13px] text-foreground focus-visible:outline-2 focus-visible:outline-ring sm:px-3 sm:text-sm";
 
 export const WIZARD_SELECT_CONTROL_CLASS =
-  "h-10 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring";
+  "h-10 w-full min-w-0 max-w-full truncate text-ellipsis rounded-xl border border-input bg-background px-2.5 pr-7 text-[13px] text-foreground focus-visible:outline-2 focus-visible:outline-ring sm:px-3 sm:text-sm";
 
 export const PROFILE_TYPES: readonly LifestyleCategory[] = [
   "individual",

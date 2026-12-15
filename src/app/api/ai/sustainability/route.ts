@@ -20,7 +20,11 @@ export async function POST(request: NextRequest) {
         locale: data.locale,
         signal,
       }),
-      fallbackData: buildDeterministicSustainabilityFallback(context),
+      fallbackData: buildDeterministicSustainabilityFallback(
+        context,
+        data.focusArea,
+        data.locale
+      ),
     }),
   });
 }

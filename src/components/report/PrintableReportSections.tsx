@@ -4,6 +4,7 @@ import { VERIFIED_KNOWLEDGE_REGISTRY } from "@/lib/ai/knowledge-registry";
 import type { DominantPollutantResult, LowerExposureWindowResult, RuleBasedActionBundle } from "@/lib/air-quality/intelligence";
 import { formatDateTimeInTz, formatHourInTz, POLLUTANT_DISPLAY_META } from "@/lib/air-quality/intelligence";
 import type { Phase04Dictionary } from "@/lib/i18n/phase04-dictionary";
+import { resolveEffectiveRoundTripKm } from "@/lib/personalization/profile-storage";
 import type {
   ActivitySummary,
   AirQualityForecast,
@@ -291,7 +292,7 @@ export function ReportIndoorAndImpactSections({
             {phase04Dict.commuteModes[baseMode]} ({impactComparison.baseline.annualKgCo2e.toFixed(1)}{" "}
             kg/yr) vs {phase04Dict.commuteModes.metro_rail} (
             {impactComparison.alternative.annualKgCo2e.toFixed(1)} kg/yr) at{" "}
-            {profile.dailyCommuteKm} km/day × {profile.commuteDaysPerWeek ?? 5} days/wk:{" "}
+            {resolveEffectiveRoundTripKm(profile)} km/day × {profile.commuteDaysPerWeek ?? 5} days/wk:{" "}
             <strong>{impactComparison.percentageNote}</strong>
           </p>
           {activitySummary.totalRecords > 0 ? (

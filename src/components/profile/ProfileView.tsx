@@ -257,6 +257,9 @@ export function ProfileView() {
                 {normalizedPreview.transportationPreferences.estimatedAnnualBaselineKgCo2e.toFixed(1)}{" "}
                 kg CO₂e/yr
               </span>
+              <span className="ml-1.5 text-muted-foreground">
+                ({effectiveRoundTripKm} {locale === "hi" ? "किमी/दिन" : "km/day"})
+              </span>
             </div>
           </div>
 
@@ -317,7 +320,7 @@ export function ProfileView() {
             ) : null}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="space-y-2">
+              <div className="min-w-0 space-y-2">
                 <Label htmlFor="profile-city">{p4.homeCityLabel}</Label>
                 <select
                   id="profile-city"
@@ -507,7 +510,7 @@ export function ProfileView() {
                 />
               </div>
 
-              <div className="space-y-2">
+              <div className="min-w-0 space-y-2">
                 <Label htmlFor="profile-distance-basis">{p4.distanceBasisLabel}</Label>
                 <select
                   id="profile-distance-basis"
@@ -527,9 +530,13 @@ export function ProfileView() {
                   ))}
                 </select>
                 <p className="text-xs text-muted-foreground">
-                  {locale === "hi"
-                    ? `प्रभावी दैनिक राउंड-ट्रिप: ${effectiveRoundTripKm} किमी/दिन`
-                    : `Effective daily total: ${effectiveRoundTripKm} km/day round-trip`}
+                  {(draft.commuteDistanceBasis ?? "round_trip") === "one_way"
+                    ? locale === "hi"
+                      ? `${Number.isFinite(draft.dailyCommuteKm) ? draft.dailyCommuteKm : 0} किमी एक-तरफ़ा → ${effectiveRoundTripKm} किमी/दिन राउंड-ट्रिप`
+                      : `${Number.isFinite(draft.dailyCommuteKm) ? draft.dailyCommuteKm : 0} km one-way → ${effectiveRoundTripKm} km/day round-trip`
+                    : locale === "hi"
+                      ? `प्रभावी दैनिक राउंड-ट्रिप: ${effectiveRoundTripKm} किमी/दिन`
+                      : `Effective daily total: ${effectiveRoundTripKm} km/day round-trip`}
                 </p>
               </div>
 

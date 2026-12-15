@@ -7,7 +7,7 @@ import {
   classifyUsAqi,
   findRelativelyLowerExposureWindows,
   formatDateTimeInTz,
-  formatWindowRangeInTz,
+  formatWindowWithDateAndTz,
   POLLUTANT_DISPLAY_META,
   summarizeForecast,
 } from "@/lib/air-quality/intelligence";
@@ -135,7 +135,7 @@ export const VAYU_GEMINI_TOOL_DECLARATIONS: FunctionDeclaration[] = [
         city: {
           type: "STRING" as Type,
           description:
-            "City name to inspect (for example 'Delhi', 'Noida', 'Mumbai', 'Bengaluru', or 'London').",
+            "Clean city or town name without temporal modifiers such as 'now' or 'today' (for example 'Delhi', 'Noida', 'Mumbai', 'Bengaluru', or 'London').",
         },
       },
       required: ["city"],
@@ -238,6 +238,7 @@ export interface VerifiedCityEvidence {
   queryCity: string;
   usAqi: number | null;
   status: "success" | "failed";
+  resolvedLocationKey?: string;
 }
 
 export interface SingleToolExecutionOutcome {
@@ -252,7 +253,7 @@ export interface SingleToolExecutionOutcome {
 }
 
 const NON_CITY_WORDS =
-  /\b(car|petrol|diesel|cng|metro|bus|bike|cycle|walk|ev|electric|commute|distance|daily|indoor|outdoor|air|quality|pollution|aqi|smog|exposure|window|today|tomorrow|yesterday)\b/i;
+  /\b(car|petrol|diesel|cng|metro|bus|bike|cycle|walk|ev|electric|commute|distance|daily|indoor|outdoor|air|quality|pollution|aqi|smog|exposure|window)\b/i;
 
 export function isComparisonPrompt(message: string): boolean {
   return /(\bcompare\b|\bcomparison\b|\bversus\b|\bvs\.?\b|\bwhich\s+(?:city|one)\b|\bworse\s+(?:air|pollution|aqi)\b|\bbetter\s+(?:air|pollution|aqi)\b|\bcompared\s+to\b|\bतुलना\b)/i.test(
@@ -260,11 +261,31 @@ export function isComparisonPrompt(message: string): boolean {
   );
 }
 
-function cleanMatchedCityCandidate(raw: string): string | null {
-  const cleaned = sanitizeModelText(raw)
-    .replace(/\b(?:city|cities|the|current|air\s+quality|aqi|pollution)\b/gi, " ")
+/**
+ * Normalizes a city lookup string by removing temporal modifiers ("now",
+ * "currently", "today"), noise labels ("air quality", "AQI"), punctuation,
+ * and leading prepositions before geocoding or cache-key generation.
+ */
+export function normalizeCityLookupInput(raw: string): string {
+  return sanitizeModelText(raw)
+    .replace(
+      /\b(?:right\s+now|at\s+the\s+moment|this\s+(?:morning|afternoon|evening|week)|currently|presently|today|tonight|tomorrow|yesterday|now)\b/gi,
+      " "
+    )
+    .replace(
+      /\b(?:city|cities|the|current|latest|live|real[- ]?time|air\s+quality|aqi|pollution|level|levels|smog)\b/gi,
+      " "
+    )
+    .replace(/\s+/g, " ")
+    .replace(/^[\s"'`.,:;!?()\-]+|[\s"'`.,:;!?()\-]+$/g, "")
+    .replace(/^(?:in|of|for|at|from|between)\s+/i, "")
+    .replace(/\s+(?:in|of|for|at|from)$/i, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function cleanMatchedCityCandidate(raw: string): string | null {
+  const cleaned = normalizeCityLookupInput(raw);
   if (cleaned.length < 2 || cleaned.length > 45 || NON_CITY_WORDS.test(cleaned)) {
     return null;
   }
@@ -279,10 +300,10 @@ export function extractComparisonCities(message: string): string[] {
   if (!isComparisonPrompt(message)) return [];
 
   const patterns = [
-    /\bcompare\s+(?:(?:the\s+)?(?:current\s+)?(?:air\s+quality|aqi|pollution|smog)\s+)?(?:(?:in|of|for|between)\s+)?([A-Za-z][A-Za-z\s.-]{1,40}?)\s+(?:and|vs\.?|versus|with|to)\s+([A-Za-z][A-Za-z\s.-]{1,40}?)(?=[?.!,;:]|\s+(?:air\s+quality|aqi|pollution|smog|right\s+now|today|this|which|what|who|for)\b|$)/i,
-    /\bbetween\s+([A-Za-z][A-Za-z\s.-]{1,40}?)\s+and\s+([A-Za-z][A-Za-z\s.-]{1,40}?)(?=[?.!,;:]|\s+(?:air\s+quality|aqi|pollution|smog|right\s+now|today|which|what)\b|$)/i,
-    /(?:in|of)\s+([A-Za-z][A-Za-z\s.-]{1,35}?)\s+(?:and|vs\.?|versus|compared\s+to|with)\s+([A-Za-z][A-Za-z\s.-]{1,35}?)(?=[?.!,;:]|\s+(?:air\s+quality|aqi|pollution|smog|right\s+now|today|which|what|who|for|is|has)\b|$)/i,
-    /\b([A-Za-z][A-Za-z\s.-]{1,30}?)\s+(?:vs\.?|versus)\s+([A-Za-z][A-Za-z\s.-]{1,30}?)(?=[?.!,;:]|\s+(?:air\s+quality|aqi|pollution|smog|right\s+now|today|which)\b|$)/i,
+    /\bcompare\s+(?:(?:the\s+)?(?:current\s+)?(?:air\s+quality|aqi|pollution|smog)\s+)?(?:(?:right\s+now|currently|today|now)\s+)?(?:(?:in|of|for|between)\s+)?([A-Za-z][A-Za-z\s.-]{1,40}?)\s+(?:and|vs\.?|versus|with|to)\s+([A-Za-z][A-Za-z\s.-]{1,40}?)(?=[?.!,;:]|\s+(?:air\s+quality|aqi|pollution|smog|right\s+now|currently|today|now|this|which|what|who|for)\b|$)/i,
+    /\bbetween\s+([A-Za-z][A-Za-z\s.-]{1,40}?)\s+and\s+([A-Za-z][A-Za-z\s.-]{1,40}?)(?=[?.!,;:]|\s+(?:air\s+quality|aqi|pollution|smog|right\s+now|currently|today|now|which|what)\b|$)/i,
+    /(?:in|of)\s+([A-Za-z][A-Za-z\s.-]{1,35}?)\s+(?:and|vs\.?|versus|compared\s+to|with)\s+([A-Za-z][A-Za-z\s.-]{1,35}?)(?=[?.!,;:]|\s+(?:air\s+quality|aqi|pollution|smog|right\s+now|currently|today|now|which|what|who|for|is|has)\b|$)/i,
+    /\b([A-Za-z][A-Za-z\s.-]{1,30}?)\s+(?:vs\.?|versus)\s+([A-Za-z][A-Za-z\s.-]{1,30}?)(?=[?.!,;:]|\s+(?:air\s+quality|aqi|pollution|smog|right\s+now|currently|today|now|which)\b|$)/i,
   ];
 
   for (const regex of patterns) {
@@ -316,25 +337,28 @@ export function findMissingComparisonCities(
   for (const outcome of executedOutcomes) {
     if (outcome.toolName !== "lookup_city_air_quality") continue;
     if (outcome.verifiedCityEvidence?.queryCity) {
-      queriedCanonical.add(
-        normalizeLocationQuery(outcome.verifiedCityEvidence.queryCity).toLowerCase()
-      );
-      queriedCanonical.add(outcome.verifiedCityEvidence.queryCity.trim().toLowerCase());
+      const cleanQ = normalizeCityLookupInput(outcome.verifiedCityEvidence.queryCity);
+      if (cleanQ) {
+        queriedCanonical.add(normalizeLocationQuery(cleanQ).toLowerCase());
+        queriedCanonical.add(cleanQ.toLowerCase());
+      }
     }
     if (outcome.verifiedCityEvidence?.city) {
-      queriedCanonical.add(
-        normalizeLocationQuery(outcome.verifiedCityEvidence.city).toLowerCase()
-      );
-      queriedCanonical.add(outcome.verifiedCityEvidence.city.trim().toLowerCase());
+      const cleanC = normalizeCityLookupInput(outcome.verifiedCityEvidence.city);
+      if (cleanC) {
+        queriedCanonical.add(normalizeLocationQuery(cleanC).toLowerCase());
+        queriedCanonical.add(cleanC.toLowerCase());
+      }
     }
   }
 
   if (targets.length >= 2) {
     return targets.filter((city) => {
-      const canonical = normalizeLocationQuery(city).toLowerCase();
+      const cleaned = normalizeCityLookupInput(city) || city.trim();
+      const canonical = normalizeLocationQuery(cleaned).toLowerCase();
       return (
         !queriedCanonical.has(canonical) &&
-        !queriedCanonical.has(city.trim().toLowerCase())
+        !queriedCanonical.has(cleaned.toLowerCase())
       );
     });
   }
@@ -565,7 +589,32 @@ async function handleLookupCityAirQuality(
     };
   }
 
-  const cleanCityQuery = sanitizeSafeLabelToken(parsed.data.city);
+  const normalizedInput = normalizeCityLookupInput(parsed.data.city);
+  if (normalizedInput.length < 2) {
+    return {
+      status: "failed",
+      label,
+      dataSource: "Open-Meteo Geocoding API (GeoNames)",
+      summary: sanitizeModelText("City name is empty after removing temporal words."),
+      output: {
+        error: {
+          code: "INVALID_ARGUMENTS",
+          message: "Provide a valid city name without temporal modifiers alone.",
+        },
+      },
+      groundedNumbers: [],
+      verifiedCityEvidence: rawCity
+        ? {
+            city: sanitizeSafeLabelToken(rawCity),
+            queryCity: sanitizeSafeLabelToken(rawCity),
+            usAqi: null,
+            status: "failed",
+          }
+        : undefined,
+    };
+  }
+
+  const cleanCityQuery = sanitizeSafeLabelToken(normalizedInput);
   const resolvedLabel = makeToolLabel("lookup_city_air_quality", ctx.locale, cleanCityQuery);
   const geocoder = ctx.deps?.geocodingService ?? openMeteoGeocodingService;
   const aqService = ctx.deps?.airQualityService ?? openMeteoAirQualityService;
@@ -687,6 +736,7 @@ async function handleLookupCityAirQuality(
       queryCity: cleanCityQuery,
       usAqi: roundedAqi,
       status: "success",
+      resolvedLocationKey: `${match.id}:${normalizeLocationQuery(match.name).toLowerCase()}`,
     },
   };
 }
@@ -1015,9 +1065,13 @@ async function handleFindPracticalLowExposureWindow(
   const aqService = ctx.deps?.airQualityService ?? openMeteoAirQualityService;
 
   let targetLocation: GeoLocation = ctx.location;
-  const requestedCity = parsed.data.city
-    ? sanitizeSafeLabelToken(parsed.data.city)
+  const cleanedRequested = parsed.data.city
+    ? normalizeCityLookupInput(parsed.data.city)
     : undefined;
+  const requestedCity =
+    cleanedRequested && cleanedRequested.length >= 2
+      ? sanitizeSafeLabelToken(cleanedRequested)
+      : undefined;
 
   if (
     requestedCity &&
@@ -1075,38 +1129,48 @@ async function handleFindPracticalLowExposureWindow(
   const cityDisplay = sanitizeSafeLabelToken(forecast.location.name);
   const tz = forecast.location.timezone || "UTC";
   const practicalWindowLocal = windowAnalysis.practicalWindow
-    ? formatWindowRangeInTz(
+    ? formatWindowWithDateAndTz(
         windowAnalysis.practicalWindow.startIso,
         windowAnalysis.practicalWindow.endIso,
-        tz,
-        true
+        tz
+      )
+    : null;
+  const lowestDaytimeWindowLocal = windowAnalysis.lowestDaytimeWindow
+    ? formatWindowWithDateAndTz(
+        windowAnalysis.lowestDaytimeWindow.startIso,
+        windowAnalysis.lowestDaytimeWindow.endIso,
+        tz
       )
     : null;
   const lowestOverallWindowLocal = windowAnalysis.bestWindow
-    ? formatWindowRangeInTz(
+    ? formatWindowWithDateAndTz(
         windowAnalysis.bestWindow.startIso,
         windowAnalysis.bestWindow.endIso,
-        tz,
-        true
+        tz
       )
     : null;
   const peakWindowLocal = windowAnalysis.peakWindow
-    ? formatWindowRangeInTz(
+    ? formatWindowWithDateAndTz(
         windowAnalysis.peakWindow.startIso,
         windowAnalysis.peakWindow.endIso,
-        tz,
-        true
+        tz
       )
     : null;
   const practicalAvg = windowAnalysis.practicalWindow?.averageUsAqi ?? null;
+  const fallbackLowestWindow = windowAnalysis.lowestDaytimeWindow ?? windowAnalysis.bestWindow;
+  const fallbackLowestLocal = lowestDaytimeWindowLocal ?? lowestOverallWindowLocal;
   const summaryText =
     practicalAvg !== null && practicalWindowLocal
       ? ctx.locale === "hi"
-        ? `${cityDisplay} (${parsed.data.horizonHours}h): अपेक्षाकृत कम-प्रदूषण अवधि ${practicalWindowLocal} · औसत US AQI ${practicalAvg} (सुरक्षित हवा की गारंटी नहीं)`
-        : `${cityDisplay} (${parsed.data.horizonHours}h): relatively lower exposure window ${practicalWindowLocal} · avg US AQI ${practicalAvg} (not guaranteed safe air)`
-      : ctx.locale === "hi"
-        ? `${cityDisplay} (${parsed.data.horizonHours}h): दिन में कोई कम-AQI अवधि नहीं (बाहरी श्रम टालें)`
-        : `${cityDisplay} (${parsed.data.horizonHours}h): no lower-AQI daytime window; postpone exertion`;
+        ? `${cityDisplay} (${parsed.data.horizonHours}h): अपेक्षाकृत कम-प्रदूषण अवधि ${practicalWindowLocal} · मॉडल्ड औसत US AQI ${practicalAvg} (सुरक्षित हवा की गारंटी नहीं)`
+        : `${cityDisplay} (${parsed.data.horizonHours}h): relatively lower exposure window ${practicalWindowLocal} · modeled avg US AQI ${practicalAvg} (not guaranteed safe air)`
+      : fallbackLowestWindow && fallbackLowestLocal
+        ? ctx.locale === "hi"
+          ? `${cityDisplay} (${parsed.data.horizonHours}h): सबसे कम सापेक्ष अवधि ${fallbackLowestLocal} · मॉडल्ड औसत US AQI ${fallbackLowestWindow.averageUsAqi} (सुरक्षित हवा की गारंटी नहीं; बाहरी श्रम टालें)`
+          : `${cityDisplay} (${parsed.data.horizonHours}h): lowest relative exposure window ${fallbackLowestLocal} · modeled avg US AQI ${fallbackLowestWindow.averageUsAqi} (still elevated — not guaranteed safe air; postpone strenuous outdoor exertion)`
+        : ctx.locale === "hi"
+          ? `${cityDisplay} (${parsed.data.horizonHours}h): कोई वैध कम-प्रदूषण अवधि नहीं (${tz}); बाहरी श्रम टालें`
+          : `${cityDisplay} (${parsed.data.horizonHours}h): no valid lower-AQI forecast window (${tz}); postpone exertion`;
 
   const technicalDetails = [
     `Timezone: ${tz}`,
@@ -1135,6 +1199,8 @@ async function handleFindPracticalLowExposureWindow(
         available: windowAnalysis.available,
         practicalWindow: windowAnalysis.practicalWindow,
         practicalWindowLocal,
+        lowestDaytimeWindow: windowAnalysis.lowestDaytimeWindow ?? null,
+        lowestDaytimeWindowLocal,
         practicalWindowGuidance:
           ctx.locale === "hi"
             ? windowAnalysis.practicalWindowNoteHi
@@ -1323,6 +1389,32 @@ export async function executeVayuToolCall(params: {
 }
 
 /**
+ * Canonicalizes tool arguments before deduplication so equivalent calls
+ * (e.g. "Delhi", "Delhi now", "New Delhi") share one verified lookup.
+ */
+function buildCanonicalToolCacheKey(name: string, rawArgs: unknown): string {
+  if (
+    (name === "lookup_city_air_quality" ||
+      name === "find_practical_low_exposure_window") &&
+    typeof rawArgs === "object" &&
+    rawArgs !== null &&
+    "city" in rawArgs &&
+    typeof (rawArgs as { city?: unknown }).city === "string"
+  ) {
+    const cleanedCity = normalizeCityLookupInput((rawArgs as { city: string }).city);
+    const canonicalCity =
+      cleanedCity.length >= 2
+        ? normalizeLocationQuery(cleanedCity).toLowerCase()
+        : (rawArgs as { city: string }).city.trim().toLowerCase();
+    return `${name}:${stableSerializeArgs({
+      ...(rawArgs as Record<string, unknown>),
+      city: canonicalCity,
+    })}`;
+  }
+  return `${name}:${stableSerializeArgs(rawArgs ?? {})}`;
+}
+
+/**
  * Executes a batch of model-requested function calls within strict per-request
  * budget (`MAX_AGENT_TOOL_CALLS`), duplicate-call prevention, and small bounded
  * read-only concurrency (`MAX_TOOL_CONCURRENCY`).
@@ -1352,7 +1444,7 @@ export async function executeToolCallsBatch(params: {
   for (let i = 0; i < params.calls.length; i++) {
     const call = params.calls[i];
     const name = typeof call.name === "string" ? call.name.trim() : "";
-    const cacheKey = `${name}:${stableSerializeArgs(call.args ?? {})}`;
+    const cacheKey = buildCanonicalToolCacheKey(name, call.args ?? {});
 
     const cached = params.executedCache.get(cacheKey);
     if (cached) {

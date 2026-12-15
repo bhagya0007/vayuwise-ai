@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDateTimeInTz, formatHourInTz } from "@/lib/air-quality/intelligence";
 import { compareOutdoorConcentrationTime } from "@/lib/impact/exposure-calculator";
+import { SELECT_CONTROL_CLASS } from "@/lib/personalization/form-shared";
 import type { AirQualityForecast } from "@/types/domain";
 
 export function ExposureComparisonCard({
@@ -94,43 +95,43 @@ export function ExposureComparisonCard({
       <CardContent className="space-y-4 pt-5">
         {hours.length > 0 ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label htmlFor="exp-base-hour">{dict.baselineHourLabel}</Label>
               <select
                 id="exp-base-hour"
                 value={safeBaseIdx}
                 onChange={(e) => setBaseIdx(Number(e.target.value))}
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                className={SELECT_CONTROL_CLASS}
               >
                 {hours.map((pt, idx) => (
                   <option key={pt.timestampIso} value={idx}>
-                    {formatHourInTz(pt.timestampIso, selectedLocation.timezone)} · PM2.5{" "}
-                    {pt.pollutants.pm25 !== null ? `${pt.pollutants.pm25} µg/m³` : "N/A"} (AQI{" "}
-                    {pt.usAqi ?? "N/A"})
+                    {formatHourInTz(pt.timestampIso, selectedLocation.timezone)} · AQI{" "}
+                    {pt.usAqi ?? "N/A"} · PM2.5{" "}
+                    {pt.pollutants.pm25 !== null ? `${pt.pollutants.pm25} µg/m³` : "N/A"}
                   </option>
                 ))}
               </select>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label htmlFor="exp-alt-hour">{dict.altHourLabel}</Label>
               <select
                 id="exp-alt-hour"
                 value={safeAltIdx}
                 onChange={(e) => setAltIdx(Number(e.target.value))}
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                className={SELECT_CONTROL_CLASS}
               >
                 {hours.map((pt, idx) => (
                   <option key={pt.timestampIso} value={idx}>
-                    {formatHourInTz(pt.timestampIso, selectedLocation.timezone)} · PM2.5{" "}
-                    {pt.pollutants.pm25 !== null ? `${pt.pollutants.pm25} µg/m³` : "N/A"} (AQI{" "}
-                    {pt.usAqi ?? "N/A"})
+                    {formatHourInTz(pt.timestampIso, selectedLocation.timezone)} · AQI{" "}
+                    {pt.usAqi ?? "N/A"} · PM2.5{" "}
+                    {pt.pollutants.pm25 !== null ? `${pt.pollutants.pm25} µg/m³` : "N/A"}
                   </option>
                 ))}
               </select>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label htmlFor="exp-duration">{dict.durationLabel}</Label>
               <Input
                 id="exp-duration"
