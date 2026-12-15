@@ -27,7 +27,8 @@ test.describe("Phase 04 Personalization, Onboarding, Impact Engine & Activity Tr
     // Step 5: Indoor Environment -> Continue
     await page.getByRole("button", { name: /^Continue$/i }).click();
 
-    // Step 6: Finish
+    // Step 6: Explicit consent + Finish
+    await page.locator("#ob-storage-consent").check();
     await page.getByRole("button", { name: /Save & Launch Workspace/i }).click();
     await page.waitForURL("**/dashboard");
 
@@ -44,8 +45,9 @@ test.describe("Phase 04 Personalization, Onboarding, Impact Engine & Activity Tr
     await page.locator("#profile-lifestyle").selectOption("working_professional");
     await page.locator("#profile-distance").fill("18");
     await page.locator("#profile-occupancy").fill("2");
+    await page.locator("#profile-storage-consent").check();
     await page.getByRole("button", { name: /Save Preferences/i }).click();
-    await expect(page.getByText(/18 km\/day/i)).toBeVisible();
+    await expect(page.getByText(/18 km\/day/i).first()).toBeVisible();
 
     await page.reload();
     await expect(page.locator("#profile-distance")).toHaveValue("18");

@@ -12,15 +12,26 @@ export async function POST(request: NextRequest) {
     schema: aiChatRequestSchema,
     rateBucketPrefix: "ai-chat",
     defaultErrorMessage: "Gemini chat unavailable.",
-    execute: async ({ data, context, signal }) => ({
-      result: await runGeminiChat({
-        context,
-        message: data.message,
-        history: data.history,
-        locale: data.locale,
-        signal,
-      }),
-      fallbackData: buildDeterministicChatFallback(context, data.locale),
-    }),
+    execute: async ({ data, context, forecast, signal }) => {
+      const allowSharedProactive = Boolean(
+        data.profile?.aiProfileSharingConsentAccepted === true
+      );
+      return {
+        result: await runGeminiChat({
+          context,
+          location: data.location,
+          forecast,
+          profile: data.profile,
+          proactiveDigest: allowSharedProactive
+            ? data.proactiveDigest
+            : undefined,
+          message: data.message,
+          history: data.history,
+          locale: data.locale,
+          signal,
+        }),
+        fallbackData: buildDeterministicChatFallback(context, data.locale),
+      };
+    },
   });
 }

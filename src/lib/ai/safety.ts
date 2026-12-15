@@ -79,8 +79,10 @@ const UNSAFE_OUTDOOR_EXERCISE_PATTERNS = [
 
 const UNSUPPORTED_NUMERIC_CLAIMS_PATTERNS = [
   /\b\d+(?:\.\d+)?\s*(?:kg|tons?|tonnes?) of co2e?\b/i,
-  /\breduces? (?:pm2\.?5|pollution|exposure|aqi) by \d+%/i,
+  /\breduces? (?:indoor |ambient )?(?:pm2\.?5|pollution|exposure|aqi) by \d+%/i,
   /\bcuts? emissions by \d+%/i,
+  /\bmeasured indoor (?:aqi|pm2\.?5) (?:is|of) \d+/i,
+  /\bguaranteed cadr\b/i,
 ] as const;
 
 const EMERGENCY_SYMPTOM_PATTERNS = [
@@ -228,21 +230,118 @@ function buildIntentAwareReplacementReply(
     : `Conservative safety override applied for ${ctx.location.name} (${aqiText}): ${ctx.deterministicGuidance.headline}. ${ctx.deterministicGuidance.recommendedPrimaryAction}`;
 }
 
+export interface CityEvidenceCheckInput {
+  city: string;
+  usAqi: number | null;
+  status: "success" | "failed";
+}
+
+function checkIncompleteComparisonViolations(
+  text: string,
+  verifiedCityAqis: readonly CityEvidenceCheckInput[],
+  contextCityAqi: number | null,
+  contextCityName: string
+): string[] {
+  const failedCities = verifiedCityAqis.filter((c) => c.status === "failed");
+  if (failedCities.length === 0) return [];
+
+  const violations: string[] = [];
+  const allowedAqis = new Set<number>();
+  for (const item of verifiedCityAqis) {
+    if (item.status === "success" && item.usAqi !== null && Number.isFinite(item.usAqi)) {
+      allowedAqis.add(Math.round(item.usAqi));
+    }
+  }
+  const activeFailed = failedCities.some(
+    (f) => f.city.trim().toLowerCase() === contextCityName.trim().toLowerCase()
+  );
+  if (!activeFailed && contextCityAqi !== null && Number.isFinite(contextCityAqi)) {
+    allowedAqis.add(Math.round(contextCityAqi));
+  }
+
+  const aqiNumberMatches = [
+    ...Array.from(text.matchAll(/\b(?:us\s*)?aqi[:\s~=-]*(\d+(?:\.\d+)?)/gi)),
+    ...Array.from(text.matchAll(/(\d+(?:\.\d+)?)\s*(?:us\s*)?aqi\b/gi)),
+  ];
+
+  const hasUnverifiedAqi = aqiNumberMatches.some((m) => {
+    const val = Number(m[1]);
+    if (!Number.isFinite(val)) return false;
+    return !Array.from(allowedAqis).some((okVal) => Math.abs(val - okVal) <= 1);
+  });
+
+  if (hasUnverifiedAqi) {
+    violations.push("unverified_city_aqi_claim");
+  }
+
+  const disclosesIncomplete =
+    /\b(incomplete|could not|unable|unavailable|failed|missing|not verified|unverified|no data)\b|अपूर्ण|उपलब्ध नहीं|सत्यापित नहीं/i.test(
+      text
+    );
+  if (!disclosesIncomplete) {
+    violations.push("incomplete_comparison_undisclosed");
+  }
+
+  return violations;
+}
+
+function buildIncompleteComparisonReplacement(
+  verifiedCityAqis: readonly CityEvidenceCheckInput[],
+  locale: Locale
+): string {
+  const succeeded = verifiedCityAqis
+    .filter((c) => c.status === "success" && c.usAqi !== null)
+    .map((c) => `${c.city} (modeled US AQI ${Math.round(c.usAqi as number)})`);
+  const failed = verifiedCityAqis
+    .filter((c) => c.status === "failed")
+    .map((c) => c.city);
+
+  if (locale === "hi") {
+    const okPart =
+      succeeded.length > 0
+        ? `केवल सत्यापित डेटा: ${succeeded.join(", ")}। `
+        : "";
+    return `${okPart}${failed.join(", ")} के लिए सत्यापित वायु गुणवत्ता डेटा प्राप्त नहीं हो सका, इसलिए तुलना अपूर्ण है और किसी अनुपलब्ध शहर का AQI अनुमान नहीं दिया गया है।`;
+  }
+
+  const okPart =
+    succeeded.length > 0 ? `Verified data available only for ${succeeded.join(", ")}. ` : "";
+  return `Comparison incomplete: ${okPart}Verified Open-Meteo/CAMS air-quality data could not be retrieved for ${failed.join(", ")}, so no unverified AQI figure is reported.`;
+}
+
 export function applyChatSafetyPolicy(
   raw: AiChatResponse,
   ctx: GeminiAirQualityContext,
   userMessage: string,
-  locale: Locale
+  locale: Locale,
+  options?: {
+    allowedGroundedNumbers?: number[];
+    verifiedCityAqis?: CityEvidenceCheckInput[];
+  }
 ): { data: AiChatResponse; report: SafetyValidationReport } {
   const sanitized = sanitizeDeepStrings(raw);
   const healthPriority = ctx.deterministicGuidance.healthProtectionPriority;
   const emergency = hasEmergencySymptoms(userMessage);
   const intent = detectUserIntent(userMessage);
+  const groundedNumbers =
+    options?.allowedGroundedNumbers && options.allowedGroundedNumbers.length > 0
+      ? options.allowedGroundedNumbers
+      : undefined;
+  const cityAqis = options?.verifiedCityAqis ?? [];
 
   // Scan main reply independently from structured cards so safe model answers aren't wiped by one bad card
-  const replyViolations = scanTextForSafetyViolations(sanitized.reply, {
-    healthProtectionPriority: healthPriority,
-  });
+  const replyViolations = [
+    ...scanTextForSafetyViolations(sanitized.reply, {
+      healthProtectionPriority: healthPriority,
+      allowedGroundedNumbers: groundedNumbers,
+    }),
+    ...checkIncompleteComparisonViolations(
+      sanitized.reply,
+      cityAqis,
+      ctx.current.usAqi,
+      ctx.location.name
+    ),
+  ];
 
   const allViolations = new Set<string>(replyViolations);
   const adjustedParts: string[] = [];
@@ -255,12 +354,17 @@ export function applyChatSafetyPolicy(
     conservativeOverrideApplied = true;
     fullReplacement = true;
     adjustedParts.push("reply");
-    reply = buildIntentAwareReplacementReply(intent, ctx, locale);
+    reply =
+      replyViolations.includes("unverified_city_aqi_claim") ||
+      replyViolations.includes("incomplete_comparison_undisclosed")
+        ? buildIncompleteComparisonReplacement(cityAqis, locale)
+        : buildIntentAwareReplacementReply(intent, ctx, locale);
   }
 
   const cautions = sanitized.cautions.filter((c) => {
     const cv = scanTextForSafetyViolations(c, {
       healthProtectionPriority: healthPriority,
+      allowedGroundedNumbers: groundedNumbers,
     });
     if (cv.length > 0) {
       cv.forEach((v) => allViolations.add(v));
@@ -277,10 +381,19 @@ export function applyChatSafetyPolicy(
   }
 
   const safeRecs = sanitized.recommendations.map((rec) => {
-    const rv = scanTextForSafetyViolations(
-      `${rec.title} ${rec.suggestedAction} ${rec.expectedQualitativeBenefit}`,
-      { healthProtectionPriority: healthPriority }
-    );
+    const recText = `${rec.title} ${rec.suggestedAction} ${rec.expectedQualitativeBenefit}`;
+    const rv = [
+      ...scanTextForSafetyViolations(recText, {
+        healthProtectionPriority: healthPriority,
+        allowedGroundedNumbers: groundedNumbers,
+      }),
+      ...checkIncompleteComparisonViolations(
+        recText,
+        cityAqis,
+        ctx.current.usAqi,
+        ctx.location.name
+      ).filter((v) => v === "unverified_city_aqi_claim"),
+    ];
     if (rv.length === 0) {
       return {
         ...rec,

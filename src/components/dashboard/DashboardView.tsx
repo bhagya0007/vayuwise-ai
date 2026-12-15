@@ -11,6 +11,8 @@ import {
   DashboardAqiAndGuidanceGrid,
   DashboardFreshnessBar,
 } from "@/components/dashboard/DashboardOverviewGrid";
+import { PersonalizedIntelligenceSection } from "@/components/dashboard/PersonalizedIntelligenceSection";
+import { ProactiveIntelligenceSection } from "@/components/dashboard/ProactiveIntelligenceSection";
 import { useAppPreferences } from "@/components/providers/AppProviders";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,7 +27,7 @@ import {
 } from "@/lib/air-quality/intelligence";
 import { formatHouseholdLabel } from "@/lib/i18n/dictionary";
 import { cn } from "@/lib/utils";
-import type { GeoLocation } from "@/types/domain";
+import type { AirQualityForecast, GeoLocation } from "@/types/domain";
 
 function getGreetingByHour(
   hour: number | null,
@@ -48,6 +50,7 @@ export function DashboardView() {
     selectedLocation,
     selectLocation,
     profile,
+    hasSavedProfile,
     activitySummary,
     addToast,
   } = useAppPreferences();
@@ -55,6 +58,53 @@ export function DashboardView() {
   const [clientHour, setClientHour] = useState<number | null>(null);
   const [horizonHours, setHorizonHours] = useState<24 | 48>(24);
   const [windowHours, setWindowHours] = useState<1 | 2>(2);
+  const [workplaceForecastState, setWorkplaceForecastState] = useState<{
+    locId: string;
+    forecast: AirQualityForecast | null;
+  } | null>(null);
+
+  const workplaceLoc = profile.workplaceLocation;
+  const shouldFetchWorkplace = Boolean(
+    workplaceLoc && workplaceLoc.id !== selectedLocation.id
+  );
+
+  useEffect(() => {
+    if (!shouldFetchWorkplace || !workplaceLoc) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      lat: String(workplaceLoc.latitude),
+      lon: String(workplaceLoc.longitude),
+      name: workplaceLoc.name,
+      country: workplaceLoc.country,
+      countryCode: workplaceLoc.countryCode,
+      timezone: workplaceLoc.timezone || "auto",
+      forecastDays: "2",
+    });
+    if (workplaceLoc.region) params.set("region", workplaceLoc.region);
+
+    fetch(`/api/air-quality?${params.toString()}`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { ok?: boolean; forecast?: AirQualityForecast } | null) => {
+        if (!controller.signal.aborted && body?.ok && body.forecast) {
+          setWorkplaceForecastState({
+            locId: workplaceLoc.id,
+            forecast: body.forecast,
+          });
+        }
+      })
+      .catch(() => {
+        // Silent degradation: workplace comparison stays informational if unavailable
+      });
+
+    return () => controller.abort();
+  }, [shouldFetchWorkplace, workplaceLoc]);
+
+  const workplaceForecast =
+    shouldFetchWorkplace &&
+    workplaceLoc &&
+    workplaceForecastState?.locId === workplaceLoc.id
+      ? workplaceForecastState.forecast
+      : null;
 
   useEffect(() => {
     const rafId = window.requestAnimationFrame(() => {
@@ -262,6 +312,24 @@ export function DashboardView() {
           />
         </>
       ) : null}
+
+      <ProactiveIntelligenceSection
+        selectedLocation={selectedLocation}
+        forecast={activeForecast}
+        workplaceForecast={workplaceForecast}
+        loading={loading}
+        apiError={apiError}
+      />
+
+      <PersonalizedIntelligenceSection
+        profile={profile}
+        hasSavedProfile={hasSavedProfile}
+        forecast={activeForecast}
+        workplaceForecast={workplaceForecast}
+        loading={loading}
+        apiError={apiError}
+        locale={locale}
+      />
     </div>
   );
 }

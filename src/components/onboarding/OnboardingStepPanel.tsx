@@ -556,6 +556,47 @@ function StepGoalsSummary({
           <Lock className="size-3.5 text-primary" />
           {ob.privacyNote}
         </p>
+        <label
+          htmlFor="ob-storage-consent"
+          className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-lg border border-primary/25 bg-background/70 p-2.5 text-xs font-medium text-foreground"
+        >
+          <input
+            id="ob-storage-consent"
+            type="checkbox"
+            checked={Boolean(draft.storageConsentAccepted)}
+            onChange={(e) =>
+              onUpdate((p) => ({
+                ...p,
+                storageConsentAccepted: e.target.checked,
+              }))
+            }
+            className="mt-0.5 size-4 rounded border-input accent-primary"
+          />
+          <span>{phase04Dict.profile.consentCheckboxLabel}</span>
+        </label>
+        <div className="mt-2.5 rounded-lg border border-border bg-background/60 p-2.5 space-y-1.5">
+          <p className="text-[11px] text-muted-foreground">
+            {phase04Dict.profile.aiConsentDesc}
+          </p>
+          <label
+            htmlFor="ob-ai-sharing-consent"
+            className="flex cursor-pointer items-start gap-2.5 text-xs font-medium text-foreground"
+          >
+            <input
+              id="ob-ai-sharing-consent"
+              type="checkbox"
+              checked={Boolean(draft.aiProfileSharingConsentAccepted)}
+              onChange={(e) =>
+                onUpdate((p) => ({
+                  ...p,
+                  aiProfileSharingConsentAccepted: e.target.checked,
+                }))
+              }
+              className="mt-0.5 size-4 rounded border-input accent-primary"
+            />
+            <span>{phase04Dict.profile.aiConsentCheckboxLabel}</span>
+          </label>
+        </div>
       </div>
     </div>
   );

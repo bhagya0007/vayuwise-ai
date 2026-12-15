@@ -75,32 +75,66 @@ export const geoLocationSchema = z.object({
   isCurrentCoordinates: z.boolean().optional(),
 });
 
+export const commuteDistanceBasisSchema = z.enum([
+  "round_trip",
+  "one_way",
+]);
+
+export const preferredForecastTargetSchema = z.enum([
+  "home",
+  "workplace",
+  "custom",
+]);
+
+export const preferredOutdoorActivitySchema = z.enum([
+  "walking",
+  "running_jogging",
+  "cycling",
+  "outdoor_errands",
+  "none_indoors",
+]);
+
+export const ventilationPreferenceSchema = z.enum([
+  "lower_aqi_windows",
+  "keep_sealed_high_aqi",
+  "natural_cross_ventilation",
+]);
+
 export const familyProfileSchema = z.object({
   profileVersion: z.number().int().min(1).max(10).optional(),
   onboardingCompleted: z.boolean().optional(),
   cityId: z.string().min(1).optional(),
   selectedLocation: geoLocationSchema.optional(),
-  householdAdults: z.number().int().min(1).max(20),
-  childrenCount: z.number().int().min(0).max(20),
-  seniorsCount: z.number().int().min(0).max(20),
-  hasRespiratorySensitivity: z.boolean(),
+  homeLocation: geoLocationSchema.optional(),
+  workplaceLocation: geoLocationSchema.nullable().optional(),
+  preferredForecastLocation: preferredForecastTargetSchema.optional(),
+  householdAdults: z.number().int().min(1).max(20).optional().default(2),
+  childrenCount: z.number().int().min(0).max(20).optional().default(1),
+  seniorsCount: z.number().int().min(0).max(20).optional().default(0),
+  hasRespiratorySensitivity: z.boolean().optional().default(false),
   sensitivityOptIn: z.boolean().optional(),
   lifestyleCategory: lifestyleCategorySchema.optional(),
   workScheduleMode: workScheduleModeSchema.optional(),
   scheduleWindowSummary: z.string().trim().max(120).optional(),
   outdoorPreference: outdoorActivityPreferenceSchema.optional(),
-  primaryCommute: commuteModeSchema,
-  dailyCommuteKm: z.number().min(0).max(300),
+  preferredOutdoorActivity: preferredOutdoorActivitySchema.optional(),
+  primaryCommute: commuteModeSchema.optional().default("metro_rail"),
+  dailyCommuteKm: z.number().min(0).max(300).optional().default(14),
+  commuteDistanceBasis: commuteDistanceBasisSchema.optional(),
   commuteDurationMinutes: z.number().int().min(0).max(480).optional(),
   commuteDaysPerWeek: z.number().int().min(0).max(7).optional(),
   workingWeeksPerYear: z.number().int().min(1).max(52).optional(),
   vehicleOccupancy: z.number().int().min(1).max(6).optional(),
-  hasHepaPurifier: z.boolean(),
-  canCrossVentilate: z.boolean(),
+  hasHepaPurifier: z.boolean().optional().default(false),
+  canCrossVentilate: z.boolean().optional().default(true),
+  ventilationPreference: ventilationPreferenceSchema.optional(),
   cookingPractice: cookingPracticeSchema.optional(),
-  budgetTier: budgetTierSchema,
+  budgetTier: budgetTierSchema.optional().default("low_cost"),
   sustainabilityGoals: z.array(sustainabilityGoalSchema).max(5).optional(),
-  preferredLocale: localeSchema,
+  preferredLocale: localeSchema.optional().default("en"),
+  storageConsentAccepted: z.boolean().optional(),
+  aiProfileSharingConsentAccepted: z.boolean().optional(),
+  profileUpdatedAtIso: z.string().trim().max(64).optional(),
 });
 
 export const airQualityQuerySchema = z.object({

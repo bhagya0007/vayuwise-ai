@@ -97,13 +97,16 @@ export function buildNormalizedPersonalizationContext(params: {
 
   const normalizedMode = normalizeLegacyCommuteMode(profile.primaryCommute);
   const commuteKm = Math.max(0, finiteOr(profile.dailyCommuteKm, 14));
+  const commuteDistanceBasis = profile.commuteDistanceBasis ?? "round_trip";
+  const effectiveRoundTripKm =
+    commuteDistanceBasis === "one_way" ? Number((commuteKm * 2).toFixed(1)) : commuteKm;
   const daysPerWeek = finiteOr(profile.commuteDaysPerWeek, 5);
   const weeksPerYear = finiteOr(profile.workingWeeksPerYear, 48);
   const occupancy = finiteOr(profile.vehicleOccupancy, 1);
 
   const baselineCalc = calculateTransportScenario({
     mode: normalizedMode,
-    roundTripDistanceKm: commuteKm,
+    roundTripDistanceKm: effectiveRoundTripKm,
     travelDaysPerWeek: daysPerWeek,
     workingWeeksPerYear: weeksPerYear,
     occupancy:
@@ -139,6 +142,9 @@ export function buildNormalizedPersonalizationContext(params: {
       region: location.region,
       country: location.country,
       timezone: location.timezone,
+      homeCityName: (profile.homeLocation ?? profile.selectedLocation)?.name,
+      workplaceCityName: profile.workplaceLocation?.name ?? null,
+      preferredForecastLocation: profile.preferredForecastLocation ?? "home",
     },
     householdContext: {
       profileType,
@@ -152,10 +158,13 @@ export function buildNormalizedPersonalizationContext(params: {
       workScheduleMode,
       scheduleWindowSummary: profile.scheduleWindowSummary,
       outdoorPreference: profile.outdoorPreference ?? "mixed_errands",
+      preferredOutdoorActivity: profile.preferredOutdoorActivity ?? "walking",
     },
     transportationPreferences: {
       primaryCommute: normalizedMode,
       dailyCommuteKm: commuteKm,
+      commuteDistanceBasis,
+      effectiveRoundTripKm,
       commuteDurationMinutes: profile.commuteDurationMinutes ?? 35,
       commuteDaysPerWeek: daysPerWeek,
       workingWeeksPerYear: weeksPerYear,
@@ -169,6 +178,7 @@ export function buildNormalizedPersonalizationContext(params: {
     indoorEnvironment: {
       hasHepaPurifier: profile.hasHepaPurifier,
       canCrossVentilate: profile.canCrossVentilate,
+      ventilationPreference: profile.ventilationPreference ?? "lower_aqi_windows",
       cookingPractice,
     },
     sustainabilityObjectives: profile.sustainabilityGoals ?? [

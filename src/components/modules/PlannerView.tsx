@@ -23,6 +23,7 @@ import { useAppPreferences } from "@/components/providers/AppProviders";
 import { useAiModuleRequest } from "@/hooks/useAiModuleRequest";
 import { toAiLocationPayload } from "@/lib/ai/client";
 import type { AiDailyPlanResponse } from "@/lib/ai/schemas";
+import { toGeminiSharedProfile } from "@/lib/personalization/profile-storage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -79,7 +80,7 @@ export function PlannerView() {
       {
         locale,
         location: toAiLocationPayload(selectedLocation),
-        profile,
+        profile: toGeminiSharedProfile(profile),
         scheduleNote: scheduleNote.trim() || undefined,
       },
       () => setCompletedWindows([])

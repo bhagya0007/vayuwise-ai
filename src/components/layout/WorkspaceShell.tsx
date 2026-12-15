@@ -244,7 +244,11 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                   <Menu className="size-4" aria-hidden="true" />
                 )}
               </Button>
-              <Link href="/" className="lg:hidden">
+              <Link
+                href="/"
+                aria-label="VayuWise AI Home"
+                className="lg:hidden"
+              >
                 <VayuLogo showText={false} />
               </Link>
               <Link href="/dashboard" className="min-w-0 flex-1 overflow-hidden sm:flex-none">

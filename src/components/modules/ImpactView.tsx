@@ -19,6 +19,7 @@ import {
   type ImpactHorizon,
 } from "@/components/modules/impact/ImpactComparisonChartCard";
 import { ImpactMethodologyCard } from "@/components/modules/impact/ImpactMethodologyCard";
+import { ProgressAndReportPanel } from "@/components/modules/impact/ProgressAndReportPanel";
 import { useAppPreferences } from "@/components/providers/AppProviders";
 import { Badge } from "@/components/ui/badge";
 import { useAirQualityForecast } from "@/hooks/useAirQualityForecast";
@@ -30,7 +31,13 @@ import {
 } from "@/lib/ai/client";
 import type { AiImpactExplainResponse } from "@/lib/ai/schemas";
 import { getEmissionFactorForMode } from "@/lib/impact/emission-factors";
+import {
+  computeSustainabilityProgressScore,
+  evaluateEnvironmentalGoals,
+  generateMonthlyEnvironmentalReport,
+} from "@/lib/impact/progress-engine";
 import { compareTransportScenarios } from "@/lib/impact/transport-calculator";
+import { toGeminiSharedProfile } from "@/lib/personalization/profile-storage";
 
 /**
  * Deterministic environmental impact lab comparing baseline vs. alternative travel
@@ -38,13 +45,21 @@ import { compareTransportScenarios } from "@/lib/impact/transport-calculator";
  */
 export function ImpactView() {
   const searchParams = useSearchParams();
-  const { profile, selectedLocation, locale, phase04Dict, addToast } =
-    useAppPreferences();
+  const {
+    profile,
+    activities,
+    goals,
+    selectedLocation,
+    locale,
+    phase04Dict,
+    addToast,
+  } = useAppPreferences();
   const dict = phase04Dict.impact;
 
   const { values, updateValues } = useSyncedImpactInputs(profile, searchParams);
   const {
     distanceKm,
+    distanceBasis,
     baseDaysPerWeek,
     altDaysPerWeek,
     workingWeeks,
@@ -135,6 +150,31 @@ export function ImpactView() {
     setAiLoading(true);
     setAiError(null);
 
+    const sharedProfile = toGeminiSharedProfile(profile);
+    const sharedProgress = sharedProfile
+      ? (() => {
+          const score = computeSustainabilityProgressScore({
+            records: activities,
+            profile,
+            locale,
+          });
+          const g = evaluateEnvironmentalGoals({ goals, records: activities, locale });
+          const rep = generateMonthlyEnvironmentalReport({
+            records: activities,
+            goals,
+            profile,
+            locale,
+          });
+          return {
+            scorePercentage: score.percentage,
+            completedActionsCount: score.completedActionsCount,
+            achievedMonthlyCo2eKg: rep.quantifiedCo2eSavedKg,
+            goalsMetCount: g.filter((x) => x.completed).length,
+            comparisonStatus: rep.comparisonStatus,
+          };
+        })()
+      : undefined;
+
     const res = await postAiEndpoint<AiImpactExplainResponse>({
       endpoint: "/api/ai/impact",
       fallbackErrorMessage: "Unable to explain impact via Gemini.",
@@ -142,7 +182,8 @@ export function ImpactView() {
       body: {
         locale,
         location: toAiLocationPayload(selectedLocation),
-        profile,
+        profile: sharedProfile,
+        progressSummary: sharedProgress,
         baseline: {
           mode: baselineMode,
           roundTripDistanceKm: distanceKm,
@@ -380,7 +421,21 @@ export function ImpactView() {
             activeBaselineMode={baselineMode}
             activeAlternativeMode={altMode}
             activeDistanceKm={distanceKm}
+            activeDistanceBasis={distanceBasis}
             activeOccupancy={clampedAltOcc}
+          />
+
+          <ProgressAndReportPanel
+            comparison={comp}
+            distanceKm={distanceKm}
+            distanceBasis={distanceBasis}
+            baselineMode={baselineMode}
+            alternativeMode={altMode}
+            baseDaysPerWeek={baseDaysPerWeek}
+            altDaysPerWeek={altDaysPerWeek}
+            workingWeeks={workingWeeks}
+            baselineOccupancy={clampedBaseOcc}
+            alternativeOccupancy={clampedAltOcc}
           />
         </>
       ) : (

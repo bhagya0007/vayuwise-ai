@@ -1,4 +1,5 @@
 import type { VerifiedKnowledgeSource } from "@/lib/ai/knowledge-registry";
+import type { ToolExecutionRecord } from "@/lib/ai/schemas";
 import type { AiContextMeta } from "@/components/ai/AiTransparencyWidgets";
 import type { GeoLocation } from "@/types/domain";
 
@@ -7,6 +8,7 @@ export interface AiModuleErrorState<TFallback> {
   errorCode?: string;
   fallback?: TFallback;
   contextMeta?: AiContextMeta;
+  toolsUsed?: ToolExecutionRecord[];
 }
 
 export interface AiSuccessPayload<TData> {
@@ -17,6 +19,7 @@ export interface AiSuccessPayload<TData> {
   modelUsed?: string;
   citations: VerifiedKnowledgeSource[];
   contextMeta: AiContextMeta | null;
+  toolsUsed?: ToolExecutionRecord[];
 }
 
 export interface AiEndpointResult<TData> {
@@ -70,6 +73,7 @@ export async function postAiEndpoint<TData>(params: {
       modelUsed?: string;
       citations?: VerifiedKnowledgeSource[];
       contextMeta?: AiContextMeta;
+      toolsUsed?: ToolExecutionRecord[];
       errorCode?: string;
       message?: string;
     };
@@ -82,6 +86,7 @@ export async function postAiEndpoint<TData>(params: {
           errorCode: json.errorCode,
           fallback: json.fallbackData,
           contextMeta: json.contextMeta,
+          toolsUsed: json.toolsUsed,
         },
       };
     }
@@ -96,6 +101,7 @@ export async function postAiEndpoint<TData>(params: {
         modelUsed: json.modelUsed,
         citations: json.citations ?? [],
         contextMeta: json.contextMeta ?? null,
+        toolsUsed: json.toolsUsed,
       },
     };
   } catch (err) {

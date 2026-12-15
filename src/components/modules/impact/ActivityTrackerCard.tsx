@@ -22,14 +22,22 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { getActivityAuditMetadata } from "@/lib/impact/activity-tracker";
 import { formatSignedCo2eDiff } from "@/lib/impact/transport-calculator";
-import type { ActivityType, CommuteMode } from "@/types/domain";
+import type {
+  ActivityType,
+  CommuteDistanceBasis,
+  CommuteMode,
+} from "@/types/domain";
 
 const ACTIVITY_TYPES: readonly ActivityType[] = [
   "used_public_transport",
   "carpooled",
   "avoided_travel",
   "indoor_air_action",
+  "outdoor_exposure_action",
+  "household_reduction_action",
+  "ventilation_practice",
   "community_action",
 ] as const;
 
@@ -37,11 +45,13 @@ export function ActivityTrackerCard({
   activeBaselineMode,
   activeAlternativeMode,
   activeDistanceKm,
+  activeDistanceBasis = "round_trip",
   activeOccupancy,
 }: {
   activeBaselineMode: CommuteMode;
   activeAlternativeMode: CommuteMode;
   activeDistanceKm: number;
+  activeDistanceBasis?: CommuteDistanceBasis;
   activeOccupancy: number;
 }) {
   const {
@@ -92,6 +102,7 @@ export function ActivityTrackerCard({
           : activeAlternativeMode
         : undefined,
       distanceKm: isTransportActivity ? activeDistanceKm : undefined,
+      distanceBasis: isTransportActivity ? activeDistanceBasis : undefined,
       occupancy: isTransportActivity ? activeOccupancy : undefined,
     });
 
@@ -245,6 +256,7 @@ export function ActivityTrackerCard({
           <ul className="space-y-2.5">
             {activities.map((rec) => {
               const isEditing = editingId === rec.id;
+              const auditMeta = getActivityAuditMetadata(rec, locale);
               return (
                 <li
                   key={rec.id}
@@ -301,6 +313,12 @@ export function ActivityTrackerCard({
                           <Badge variant="outline" className="text-[11px]">
                             {phase04Dict.activityTypes[rec.activityType]}
                           </Badge>
+                          <Badge
+                            variant="outline"
+                            className="border-emerald-600/35 bg-emerald-500/10 text-[10px] text-emerald-800 dark:border-emerald-400/40 dark:bg-emerald-500/15 dark:text-emerald-200"
+                          >
+                            {locale === "hi" ? "पूर्ण" : "Completed"}
+                          </Badge>
                           {rec.calculatedSavingsKgCo2e !== null ? (
                             <Badge variant="secondary" className="text-[11px]">
                               {formatSignedCo2eDiff(rec.calculatedSavingsKgCo2e, 2)} kg CO₂e
@@ -316,6 +334,33 @@ export function ActivityTrackerCard({
                           {rec.distanceKm !== undefined ? ` · ${rec.distanceKm} km` : ""}
                           {rec.emissionFactorVersion ? ` · Registry ${rec.emissionFactorVersion}` : ""}
                         </p>
+                        <details className="pt-0.5 text-[11px] text-muted-foreground">
+                          <summary className="cursor-pointer select-none font-medium text-primary hover:underline">
+                            {locale === "hi"
+                              ? "साक्ष्य, गणना व सीमाएँ"
+                              : "Evidence, method & limitations"}
+                          </summary>
+                          <div className="mt-1 space-y-0.5 rounded-lg bg-muted/35 p-2">
+                            <p>
+                              <strong className="text-foreground">
+                                {locale === "hi" ? "साक्ष्य:" : "Evidence:"}
+                              </strong>{" "}
+                              {auditMeta.evidenceSummary}
+                            </p>
+                            <p>
+                              <strong className="text-foreground">
+                                {locale === "hi" ? "विधि:" : "Method:"}
+                              </strong>{" "}
+                              {auditMeta.calculationMethod}
+                            </p>
+                            <p>
+                              <strong className="text-foreground">
+                                {locale === "hi" ? "सीमा:" : "Limitations:"}
+                              </strong>{" "}
+                              {auditMeta.limitations}
+                            </p>
+                          </div>
+                        </details>
                       </div>
 
                       <div className="flex items-center gap-1.5">

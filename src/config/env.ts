@@ -59,6 +59,9 @@ export function resolveAppBaseUrl(): string {
   if (process.env.NEXT_PUBLIC_APP_URL?.trim()) {
     return process.env.NEXT_PUBLIC_APP_URL.trim();
   }
+  if (process.env.APP_URL?.trim()) {
+    return process.env.APP_URL.trim();
+  }
   if (process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()) {
     return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim()}`;
   }

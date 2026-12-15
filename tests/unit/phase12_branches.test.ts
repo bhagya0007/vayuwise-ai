@@ -21,7 +21,12 @@ import {
   buildDeterministicIndoorFallback,
   buildDeterministicSustainabilityFallback,
 } from "@/lib/ai/fallbacks";
-import { getClientIp } from "@/lib/ai/route-helper";
+import { resolveAppBaseUrl } from "@/config/env";
+import {
+  getClientIp,
+  isAllowedOrigin,
+  parseValidatedIp,
+} from "@/lib/ai/route-helper";
 import {
   applyDailyPlanSafetyPolicy,
   applyImpactExplainSafetyPolicy,
@@ -420,10 +425,123 @@ describe("Phase 12.4 — Table-Driven Branches, False Positives, Security Header
     expect(checkRateLimit("partial-history", 5, 60_000, t0 + 70_001).allowed).toBe(true);
   });
 
-  test("proxy trust and aggregate + endpoint rate limits enforce 429 and reject spoofed headers in unproxied environments", async () => {
+  test("Phase 2 Cloud Run IP extraction, IPv4/IPv6 validation, and APP_URL origin handling", () => {
+    // parseValidatedIp accepts valid IPv4/IPv6 (including bracketed IPv6) and rejects spoofed/malformed values
+    expect(parseValidatedIp("203.0.113.10")).toBe("203.0.113.10");
+    expect(parseValidatedIp("2001:db8:85a3::8a2e:370:7334")).toBe("2001:db8:85a3::8a2e:370:7334");
+    expect(parseValidatedIp("::ffff:192.0.2.1")).toBe("::ffff:192.0.2.1");
+    expect(parseValidatedIp("[2001:db8::1]")).toBe("2001:db8::1");
+    expect(parseValidatedIp("")).toBeNull();
+    expect(parseValidatedIp("   ")).toBeNull();
+    expect(parseValidatedIp("203.0.113.10 evil")).toBeNull();
+    expect(parseValidatedIp("203.0.113.10:8080")).toBeNull();
+    expect(parseValidatedIp("999.999.1.1")).toBeNull();
+    expect(parseValidatedIp("spoofed.local")).toBeNull();
+
+    // Cloud Run runtime trusts only the rightmost GFE-appended hop(s) in X-Forwarded-For
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("VERCEL", "");
     vi.stubEnv("TRUST_PROXY_HEADERS", "");
+    vi.stubEnv("K_SERVICE", "vayuwise-ai");
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "");
+
+    expect(
+      getClientIp(
+        new NextRequest("https://vayuwise.a.run.app/api/ai/chat", {
+          headers: { "x-forwarded-for": "198.51.100.42" },
+        })
+      )
+    ).toBe("198.51.100.42");
+
+    expect(
+      getClientIp(
+        new NextRequest("https://vayuwise.a.run.app/api/ai/chat", {
+          headers: { "x-forwarded-for": "2001:db8::9" },
+        })
+      )
+    ).toBe("2001:db8::9");
+
+    // Spoofed leftmost client prefixes must be ignored on Cloud Run
+    expect(
+      getClientIp(
+        new NextRequest("https://vayuwise.a.run.app/api/ai/chat", {
+          headers: { "x-forwarded-for": "1.1.1.1, spoofed.local, 198.51.100.77" },
+        })
+      )
+    ).toBe("198.51.100.77");
+
+    // TRUSTED_PROXY_HOPS=2 skips the innermost verified proxy hop and extracts the real client IP
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "2");
+    expect(
+      getClientIp(
+        new NextRequest("https://vayuwise.a.run.app/api/ai/chat", {
+          headers: { "x-forwarded-for": "9.9.9.9, 198.51.100.77, 35.191.0.5" },
+        })
+      )
+    ).toBe("198.51.100.77");
+
+    // Fails closed when X-Forwarded-For is missing, empty, has too few hops, or has a malformed proxy tail
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "");
+    expect(getClientIp(new NextRequest("https://vayuwise.a.run.app/api/ai/chat"))).toBe(
+      "cloud-run-unverified-client"
+    );
+    expect(
+      getClientIp(
+        new NextRequest("https://vayuwise.a.run.app/api/ai/chat", {
+          headers: { "x-forwarded-for": "   " },
+        })
+      )
+    ).toBe("cloud-run-unverified-client");
+    expect(
+      getClientIp(
+        new NextRequest("https://vayuwise.a.run.app/api/ai/chat", {
+          headers: { "x-forwarded-for": "198.51.100.77, bad-tail" },
+        })
+      )
+    ).toBe("cloud-run-unverified-client");
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "2");
+    expect(
+      getClientIp(
+        new NextRequest("https://vayuwise.a.run.app/api/ai/chat", {
+          headers: { "x-forwarded-for": "198.51.100.77" },
+        })
+      )
+    ).toBe("cloud-run-unverified-client");
+
+    // Server-side APP_URL supports Cloud Run canonical origin checks without VERCEL_* vars
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    vi.stubEnv("APP_URL", "https://vayuwise-test.a.run.app");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
+    vi.stubEnv("VERCEL_URL", "");
+    expect(resolveAppBaseUrl()).toBe("https://vayuwise-test.a.run.app");
+    expect(
+      isAllowedOrigin(
+        new NextRequest("https://vayuwise-test.a.run.app/api/ai/chat", {
+          headers: {
+            host: "0.0.0.0:8080",
+            origin: "https://vayuwise-test.a.run.app",
+          },
+        })
+      )
+    ).toBe(true);
+    expect(
+      isAllowedOrigin(
+        new NextRequest("https://vayuwise-test.a.run.app/api/ai/chat", {
+          headers: {
+            host: "0.0.0.0:8080",
+            origin: "https://evil.example.com",
+          },
+        })
+      )
+    ).toBe(false);
+  });
+
+  test("proxy trust and aggregate + endpoint rate limits enforce 429 and reject spoofed headers in unproxied environments", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("K_SERVICE", "");
+    vi.stubEnv("TRUST_PROXY_HEADERS", "");
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "");
 
     // Untrusted standalone deployment ignores arbitrary forwarding headers
     const spoofedStandaloneReq = new NextRequest("http://localhost/api/ai/chat", {

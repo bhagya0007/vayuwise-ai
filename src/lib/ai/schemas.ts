@@ -4,6 +4,7 @@ import {
   familyProfileSchema,
   geoLocationSchema,
   localeSchema,
+  ventilationPreferenceSchema,
 } from "@/lib/schemas";
 import { VERIFIED_SOURCE_IDS } from "@/lib/ai/knowledge-registry";
 
@@ -23,6 +24,25 @@ export const verifiedSourceIdSchema = z.enum(
 
 export const relativeCostSchema = z.enum(["free", "low_cost", "investment"]);
 export const effortLevelSchema = z.enum(["low", "moderate", "high"]);
+
+export const toolExecutionStatusSchema = z.enum([
+  "success",
+  "failed",
+  "rejected",
+]);
+
+export const toolExecutionRecordSchema = z.object({
+  toolName: z.string().min(1).max(80),
+  label: z.string().min(1).max(160),
+  status: toolExecutionStatusSchema,
+  dataSource: z.string().min(1).max(160),
+  summary: z.string().min(1).max(320),
+  technicalDetails: z.string().min(1).max(400).optional(),
+  durationMs: z.number().int().min(0).optional(),
+});
+
+export type ToolExecutionStatus = z.infer<typeof toolExecutionStatusSchema>;
+export type ToolExecutionRecord = z.infer<typeof toolExecutionRecordSchema>;
 
 /**
  * Reusable structured recommendation contract returned by Gemini
@@ -68,12 +88,40 @@ export const aiChatHistoryItemSchema = z.object({
   content: z.string().trim().min(1).max(1500),
 });
 
+export const proactiveDigestTriggerSchema = z.object({
+  id: z.string().trim().min(1).max(100),
+  category: z.enum([
+    "outdoor_pollution",
+    "smart_ventilation",
+    "personalized_commute",
+    "indoor_action",
+    "sustainability_goal",
+    "forecast_change",
+  ]),
+  priority: z.enum(["high", "medium", "low"]),
+  priorityScore: z.number().min(0).max(100),
+  title: z.string().trim().min(1).max(200),
+  whyRelevantNow: z.string().trim().min(1).max(400),
+  supportingEvidence: z.string().trim().min(1).max(400),
+  dataSource: z.string().trim().min(1).max(200),
+  observationOrForecastTimestamp: z.string().trim().min(1).max(100),
+});
+
+export const proactiveDigestSchema = z.object({
+  topTriggers: z.array(proactiveDigestTriggerSchema).max(4),
+  completedCount: z.number().int().min(0).max(200).optional(),
+  goalProgressNote: z.string().trim().max(260).optional(),
+});
+
+export type ProactiveDigestInput = z.infer<typeof proactiveDigestSchema>;
+
 export const aiChatRequestSchema = z.object({
   message: z.string().trim().min(1).max(1200),
   history: z.array(aiChatHistoryItemSchema).max(10).default([]),
   locale: localeSchema.default("en"),
   location: baseAiLocationSchema,
   profile: familyProfileSchema.optional(),
+  proactiveDigest: proactiveDigestSchema.optional(),
 });
 
 export const aiChatResponseSchema = z.object({
@@ -147,16 +195,35 @@ export const indoorRoomTypeSchema = z.enum([
   "whole_home",
 ]);
 
+export const indoorPollutionSourceKeySchema = z.enum([
+  "cooking_emissions",
+  "dust_accumulation",
+  "poor_ventilation",
+  "outdoor_infiltration",
+  "incense_candles_combustion",
+  "lack_of_filtration",
+  "cleaning_household_activity",
+]);
+
+export const indoorRoomSizeSchema = z.enum([
+  "compact_bedroom",
+  "medium_living",
+  "open_large_space",
+]);
+
 export const aiIndoorAirRequestSchema = z.object({
   locale: localeSchema.default("en"),
   location: baseAiLocationSchema,
   profile: familyProfileSchema.optional(),
   roomFocus: indoorRoomTypeSchema.default("whole_home"),
+  roomSize: indoorRoomSizeSchema.default("medium_living"),
   cookingStyle: z
     .enum(["lpg_gas", "electric_induction", "mixed", "solid_fuel_nearby"])
     .default("lpg_gas"),
   budgetTier: budgetTierSchema.optional(),
   hasPurifier: z.boolean().optional(),
+  selectedSources: z.array(indoorPollutionSourceKeySchema).max(7).optional(),
+  ventilationPreference: ventilationPreferenceSchema.optional(),
   indoorSmokeNote: z.string().trim().max(240).optional(),
 });
 
@@ -310,6 +377,15 @@ export const aiImpactExplainRequestSchema = z.object({
   baseline: aiImpactScenarioInputSchema,
   alternative: aiImpactScenarioInputSchema,
   exposureNote: z.string().trim().max(320).optional(),
+  progressSummary: z
+    .object({
+      scorePercentage: z.number().min(0).max(100),
+      completedActionsCount: z.number().int().min(0).max(5000),
+      achievedMonthlyCo2eKg: z.number().finite().min(-5000).max(50000),
+      goalsMetCount: z.number().int().min(0).max(10),
+      comparisonStatus: z.enum(["comparable", "insufficient_prior_data"]),
+    })
+    .optional(),
 });
 
 export const aiImpactExplainResponseSchema = z.object({

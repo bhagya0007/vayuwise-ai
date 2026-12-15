@@ -20,8 +20,15 @@ export async function POST(request: NextRequest) {
   );
   if (!parsed.ok) return parsed.response;
 
-  const { locale, location, profile, baseline, alternative, exposureNote } =
-    parsed.data;
+  const {
+    locale,
+    location,
+    profile,
+    baseline,
+    alternative,
+    exposureNote,
+    progressSummary,
+  } = parsed.data;
 
   // Deterministic math ALWAYS runs on the server from raw parameters — never trusting client totals.
   let comparison;
@@ -48,10 +55,15 @@ export async function POST(request: NextRequest) {
     signal: request.signal,
   });
 
+  const allowSharedProgress = Boolean(
+    profile?.aiProfileSharingConsentAccepted === true
+  );
+
   const result = await runGeminiImpactExplanation({
     context,
     comparison,
     exposureNote,
+    progressSummary: allowSharedProgress ? progressSummary : undefined,
     locale,
     signal: request.signal,
   });

@@ -36,6 +36,22 @@ export type OutdoorActivityPreference =
   | "mixed_errands"
   | "mostly_indoors";
 
+export type PreferredOutdoorActivity =
+  | "walking"
+  | "running_jogging"
+  | "cycling"
+  | "outdoor_errands"
+  | "none_indoors";
+
+export type CommuteDistanceBasis = "round_trip" | "one_way";
+
+export type PreferredForecastTarget = "home" | "workplace" | "custom";
+
+export type VentilationPreference =
+  | "lower_aqi_windows"
+  | "keep_sealed_high_aqi"
+  | "natural_cross_ventilation";
+
 export type WorkScheduleMode =
   | "onsite"
   | "hybrid"
@@ -138,6 +154,9 @@ export interface FamilyProfile {
   onboardingCompleted?: boolean;
   cityId?: string;
   selectedLocation?: GeoLocation;
+  homeLocation?: GeoLocation;
+  workplaceLocation?: GeoLocation | null;
+  preferredForecastLocation?: PreferredForecastTarget;
   householdAdults: number;
   childrenCount: number;
   seniorsCount: number;
@@ -147,18 +166,55 @@ export interface FamilyProfile {
   workScheduleMode?: WorkScheduleMode;
   scheduleWindowSummary?: string;
   outdoorPreference?: OutdoorActivityPreference;
+  preferredOutdoorActivity?: PreferredOutdoorActivity;
   primaryCommute: CommuteMode;
   dailyCommuteKm: number;
+  commuteDistanceBasis?: CommuteDistanceBasis;
   commuteDurationMinutes?: number;
   commuteDaysPerWeek?: number;
   workingWeeksPerYear?: number;
   vehicleOccupancy?: number;
   hasHepaPurifier: boolean;
   canCrossVentilate: boolean;
+  ventilationPreference?: VentilationPreference;
   cookingPractice?: CookingPractice;
   budgetTier: BudgetTier;
   sustainabilityGoals?: SustainabilityGoal[];
   preferredLocale: Locale;
+  storageConsentAccepted?: boolean;
+  aiProfileSharingConsentAccepted?: boolean;
+  profileUpdatedAtIso?: string;
+}
+
+export type PersonalizedRecommendationCategory =
+  | "daily_commuting"
+  | "outdoor_activity_scheduling"
+  | "indoor_environmental_habits"
+  | "pollution_exposure_reduction"
+  | "sustainable_transport_alternatives";
+
+export interface PersonalizedRecommendation {
+  id: string;
+  category: PersonalizedRecommendationCategory;
+  title: string;
+  action: string;
+  whyRecommended: string;
+  supportingEvidence: string;
+  dataSource: string;
+  timeWindow: string;
+  expectedBenefit: string;
+  limitations: string;
+  priority: "high" | "medium" | "low";
+  quantified: boolean;
+}
+
+export interface ProfileCompletenessSummary {
+  completedCount: number;
+  totalCount: number;
+  percentage: number;
+  hasSavedProfile: boolean;
+  consentAccepted: boolean;
+  missingFields: string[];
 }
 
 export interface RoutineTimeBlock {
@@ -335,6 +391,9 @@ export type ActivityType =
   | "carpooled"
   | "avoided_travel"
   | "indoor_air_action"
+  | "outdoor_exposure_action"
+  | "household_reduction_action"
+  | "ventilation_practice"
   | "daily_planner_action"
   | "community_action";
 
@@ -343,14 +402,19 @@ export interface ActivityLogRecord {
   dedupeKey: string;
   activityType: ActivityType;
   title: string;
+  status?: "completed";
   completedAtIso: string;
   dateKey: string;
   baselineMode?: Exclude<CommuteMode, "walk_cycle">;
   alternativeMode?: Exclude<CommuteMode, "walk_cycle">;
   distanceKm?: number;
+  distanceBasis?: CommuteDistanceBasis;
   occupancy?: number;
   calculatedSavingsKgCo2e: number | null;
   emissionFactorVersion: string | null;
+  evidenceSummary?: string;
+  calculationMethod?: string;
+  limitations?: string;
   notes?: string;
 }
 
@@ -362,6 +426,96 @@ export interface ActivitySummary {
   countsByType: Record<ActivityType, number>;
 }
 
+export interface TransportComparisonHistoryRecord {
+  id: string;
+  createdAtIso: string;
+  baselineMode: Exclude<CommuteMode, "walk_cycle">;
+  alternativeMode: Exclude<CommuteMode, "walk_cycle">;
+  distanceKm: number;
+  distanceBasis: CommuteDistanceBasis;
+  effectiveRoundTripKm: number;
+  baseDaysPerWeek: number;
+  altDaysPerWeek: number;
+  workingWeeksPerYear: number;
+  baselineOccupancy: number;
+  alternativeOccupancy: number;
+  avoidedDailyKgCo2e: number;
+  avoidedWeeklyKgCo2e: number;
+  avoidedMonthlyKgCo2e: number;
+  avoidedAnnualKgCo2e: number;
+  registryVersion: string;
+}
+
+export interface EnvironmentalGoalsConfig {
+  weeklyCommuteDaysTarget: number | null;
+  monthlyCo2eTargetKg: number | null;
+  weeklyIndoorActionsTarget: number | null;
+  habitConsistencyDaysTarget: number | null;
+  goalsConsentAccepted?: boolean;
+  updatedAtIso?: string;
+}
+
+export interface GoalProgressItem {
+  key: "weekly_commute" | "monthly_co2e" | "indoor_actions" | "habit_consistency";
+  label: string;
+  enabled: boolean;
+  currentValue: number;
+  targetValue: number | null;
+  unit: string;
+  remaining: number;
+  percentage: number;
+  completed: boolean;
+}
+
+export interface CategoryProgressEntry {
+  categoryKey:
+    | "transport"
+    | "indoor_ventilation"
+    | "outdoor_exposure"
+    | "household_community";
+  label: string;
+  applicable: boolean;
+  actionCount: number;
+  pointsEarned: number;
+  maxPoints: number;
+  note: string;
+}
+
+export interface SustainabilityScoreBreakdown {
+  percentage: number;
+  earnedPoints: number;
+  applicableMaxPoints: number;
+  formulaDescription: string;
+  categories: CategoryProgressEntry[];
+  completedActionsCount: number;
+  activeDaysInWindow: number;
+  limitationNote: string;
+}
+
+export interface AchievementMilestone {
+  id: string;
+  title: string;
+  detail: string;
+  achievedDateKey: string;
+}
+
+export interface MonthlyEnvironmentalReport {
+  monthKey: string;
+  monthLabel: string;
+  completedActionsCount: number;
+  transportActionsCount: number;
+  quantifiedCo2eSavedKg: number;
+  annualizedReferenceCo2eKg: number | null;
+  categoryProgress: CategoryProgressEntry[];
+  goalProgress: GoalProgressItem[];
+  previousMonthKey: string;
+  comparisonStatus: "comparable" | "insufficient_prior_data";
+  previousMonthCo2eSavedKg: number | null;
+  previousMonthActionsCount: number;
+  comparisonSummary: string;
+  dataLimitations: string[];
+}
+
 export interface NormalizedPersonalizationContext {
   profileVersion: number;
   locationContext: {
@@ -369,6 +523,9 @@ export interface NormalizedPersonalizationContext {
     region?: string;
     country: string;
     timezone: string;
+    homeCityName?: string;
+    workplaceCityName?: string | null;
+    preferredForecastLocation?: PreferredForecastTarget;
   };
   householdContext: {
     profileType: LifestyleCategory;
@@ -382,10 +539,13 @@ export interface NormalizedPersonalizationContext {
     workScheduleMode: WorkScheduleMode;
     scheduleWindowSummary?: string;
     outdoorPreference: OutdoorActivityPreference;
+    preferredOutdoorActivity?: PreferredOutdoorActivity;
   };
   transportationPreferences: {
     primaryCommute: Exclude<CommuteMode, "walk_cycle">;
     dailyCommuteKm: number;
+    commuteDistanceBasis?: CommuteDistanceBasis;
+    effectiveRoundTripKm?: number;
     commuteDurationMinutes: number;
     commuteDaysPerWeek: number;
     workingWeeksPerYear: number;
@@ -399,6 +559,7 @@ export interface NormalizedPersonalizationContext {
   indoorEnvironment: {
     hasHepaPurifier: boolean;
     canCrossVentilate: boolean;
+    ventilationPreference?: VentilationPreference;
     cookingPractice: CookingPractice;
   };
   sustainabilityObjectives: SustainabilityGoal[];
@@ -430,4 +591,176 @@ export interface ActivityLogEntry {
   category: SustainableAlternative["category"];
   co2eSavedKg: number;
   completed: boolean;
+}
+
+export type IndoorPollutionSourceKey =
+  | "cooking_emissions"
+  | "dust_accumulation"
+  | "poor_ventilation"
+  | "outdoor_infiltration"
+  | "incense_candles_combustion"
+  | "lack_of_filtration"
+  | "cleaning_household_activity";
+
+export type RoomSizeCategory =
+  | "compact_bedroom"
+  | "medium_living"
+  | "open_large_space";
+
+export interface IndoorSourceAssessmentItem {
+  key: IndoorPollutionSourceKey;
+  label: string;
+  selectedByHousehold: boolean;
+  relevanceLevel: "high" | "moderate" | "low";
+  primaryPollutants: string[];
+  reasoning: string;
+  mitigationHint: string;
+}
+
+export type VentilationDecision =
+  | "brief_window_feasible"
+  | "caution_short_vent"
+  | "avoid_opening_windows"
+  | "unknown_missing_data";
+
+export interface VentilationIntelligenceReport {
+  decision: VentilationDecision;
+  headline: string;
+  openingWindowsBeneficial: boolean;
+  recommendedWindow: string | null;
+  windowAverageUsAqi: number | null;
+  worseningWarning: string | null;
+  whyCounterproductive: string;
+  alternativesWhenAdvisedClosed: string[];
+  meteorologicalNote: string;
+  dataStatusNote: string;
+  isStale: boolean;
+  isMissingData: boolean;
+}
+
+export interface HepaFiltrationGuidanceReport {
+  roomSize: RoomSizeCategory;
+  equipmentStatus:
+    | "hepa_present"
+    | "no_hepa_budget_free"
+    | "no_hepa_low_cost"
+    | "no_hepa_investment";
+  headline: string;
+  placementGuidance: string[];
+  maintenanceGuidance: string[];
+  operationBestPractices: string[];
+  budgetOptions: string[];
+  safetyDisclosure: string;
+}
+
+export interface IndoorDailyActionItem {
+  id: string;
+  title: string;
+  instructions: string;
+  reason: string;
+  relevantSource: IndoorPollutionSourceKey | "general_indoor_air";
+  supportingEvidence: string;
+  dataSource: string;
+  expectedQualitativeBenefit: string;
+  limitations: string;
+  priority: "high" | "medium" | "low";
+}
+
+export interface IndoorAirIntelligenceBundle {
+  locationName: string;
+  ambientUsAqi: number | null;
+  ambientSeverityLabel: string;
+  sourceAssessment: IndoorSourceAssessmentItem[];
+  ventilation: VentilationIntelligenceReport;
+  hepaGuidance: HepaFiltrationGuidanceReport;
+  dailyActionPlan: IndoorDailyActionItem[];
+  indoorLimitationNotice: string;
+}
+
+export type ProactiveRecommendationCategory =
+  | "outdoor_pollution"
+  | "smart_ventilation"
+  | "personalized_commute"
+  | "indoor_action"
+  | "sustainability_goal"
+  | "forecast_change";
+
+export type ProactiveRecommendationStatus =
+  | "new"
+  | "viewed"
+  | "completed"
+  | "dismissed"
+  | "snoozed"
+  | "expired";
+
+export interface ProactiveRankingBreakdown {
+  severityUrgency: number;
+  freshnessConfidence: number;
+  preferenceRelevance: number;
+  practicalUsefulness: number;
+  goalTimingBoost: number;
+  totalScore: number;
+  formulaNote: string;
+}
+
+export interface ProactiveRecommendation {
+  id: string;
+  category: ProactiveRecommendationCategory;
+  priority: "high" | "medium" | "low";
+  priorityScore: number;
+  rankingBreakdown: ProactiveRankingBreakdown;
+  title: string;
+  practicalAction: string;
+  whyRelevantNow: string;
+  supportingEvidence: string;
+  dataSource: string;
+  observationOrForecastTimestamp: string;
+  expectedQualitativeBenefit: string;
+  limitations: string;
+  expiryCondition: string;
+  expiresAtIso: string | null;
+  evidenceFingerprint: string;
+  status: ProactiveRecommendationStatus;
+  actionRoute?: string;
+  associatedActivityType?: ActivityType;
+  associatedDedupeKey?: string;
+  quantifiedSavingsKgCo2e?: number | null;
+  commuteMeta?: {
+    baselineMode: Exclude<CommuteMode, "walk_cycle">;
+    alternativeMode: Exclude<CommuteMode, "walk_cycle">;
+    distanceKm: number;
+    distanceBasis: CommuteDistanceBasis;
+    occupancy: number;
+  };
+}
+
+export interface ProactiveLifecycleEntry {
+  id: string;
+  category: ProactiveRecommendationCategory;
+  title: string;
+  status: Exclude<ProactiveRecommendationStatus, "new">;
+  updatedAtIso: string;
+  expiresAtIso?: string | null;
+  snoozedUntilIso?: string | null;
+  cooldownUntilIso?: string | null;
+  evidenceFingerprint: string;
+  statusNote?: string;
+}
+
+export interface ProactiveBaselineSnapshot {
+  locationId: string;
+  locationName: string;
+  usAqi: number | null;
+  aqiBandKey: string | null;
+  trend24h: "rising" | "falling" | "steady" | "insufficient_data" | "unknown";
+  peak24hUsAqi: number | null;
+  practicalWindowStartIso: string | null;
+  modelTimestampIso: string;
+  evaluatedAtIso: string;
+}
+
+export interface ProactivePersistedState {
+  version: number;
+  entries: Record<string, ProactiveLifecycleEntry>;
+  lastBaseline: ProactiveBaselineSnapshot | null;
 }

@@ -2,14 +2,18 @@
 
 import { useCallback, useMemo, useState } from "react";
 import type { ReadonlyURLSearchParams } from "next/navigation";
-import { normalizeLegacyCommuteMode } from "@/lib/personalization/profile-storage";
+import {
+  normalizeLegacyCommuteMode,
+  resolveEffectiveRoundTripKm,
+} from "@/lib/personalization/profile-storage";
 import { commuteModeSchema } from "@/lib/schemas";
-import type { CommuteMode, FamilyProfile } from "@/types/domain";
+import type { CommuteDistanceBasis, CommuteMode, FamilyProfile } from "@/types/domain";
 
 type SupportedMode = Exclude<CommuteMode, "walk_cycle">;
 
 interface CalculatorValues {
   distanceKm: number;
+  distanceBasis: CommuteDistanceBasis;
   baseDaysPerWeek: number;
   altDaysPerWeek: number;
   workingWeeks: number;
@@ -50,8 +54,13 @@ export function useSyncedImpactInputs(
         : null;
 
     const baseDays = profile.commuteDaysPerWeek ?? 5;
+    const effectiveKm = resolveEffectiveRoundTripKm(profile);
     return {
-      distanceKm: urlDefaultDistance ?? profile.dailyCommuteKm,
+      distanceKm: urlDefaultDistance ?? effectiveKm,
+      distanceBasis:
+        urlDefaultDistance !== null
+          ? "round_trip"
+          : (profile.commuteDistanceBasis ?? "round_trip"),
       baseDaysPerWeek: baseDays,
       altDaysPerWeek: baseDays,
       workingWeeks: profile.workingWeeksPerYear ?? 48,

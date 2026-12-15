@@ -24,6 +24,11 @@ import { useAiModuleRequest } from "@/hooks/useAiModuleRequest";
 import { toAiLocationPayload } from "@/lib/ai/client";
 import type { AiSustainabilityResponse } from "@/lib/ai/schemas";
 import { evaluateSustainabilityTransportSwap } from "@/lib/impact/sustainability-swap";
+import { computeSustainabilityProgressScore } from "@/lib/impact/progress-engine";
+import {
+  resolveEffectiveRoundTripKm,
+  toGeminiSharedProfile,
+} from "@/lib/personalization/profile-storage";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -41,11 +46,22 @@ export function SustainabilityView() {
   const {
     selectedLocation,
     profile,
+    activities,
+    activitySummary,
+    clientNow,
     locale,
     recommendationFingerprint,
     logActivity,
     addToast,
   } = useAppPreferences();
+
+  const effectiveRoundTripKm = resolveEffectiveRoundTripKm(profile);
+  const progressSnapshot = computeSustainabilityProgressScore({
+    records: activities,
+    profile,
+    referenceDate: clientNow,
+    locale,
+  });
 
   const [focusArea, setFocusArea] = useState<
     | "all"
@@ -88,7 +104,7 @@ export function SustainabilityView() {
       currentActivity: alt.currentActivity,
       suggestedAlternative: alt.suggestedAlternative,
       profilePrimaryCommute: profile.primaryCommute,
-      dailyCommuteKm: profile.dailyCommuteKm,
+      dailyCommuteKm: effectiveRoundTripKm,
       commuteDaysPerWeek: profile.commuteDaysPerWeek ?? 5,
       workingWeeksPerYear: profile.workingWeeksPerYear ?? 48,
       vehicleOccupancy: profile.vehicleOccupancy ?? 1,
@@ -98,7 +114,7 @@ export function SustainabilityView() {
     await execute({
       locale,
       location: toAiLocationPayload(selectedLocation),
-      profile,
+      profile: toGeminiSharedProfile(profile),
       focusArea,
       budgetTier,
     });
@@ -109,9 +125,18 @@ export function SustainabilityView() {
     const hasVerifiedTransport =
       swap.quantified && Boolean(swap.baselineMode && swap.alternativeMode);
 
+    const nonTransportCategory =
+      alt.domain === "community_sustainability"
+        ? "community_action"
+        : alt.domain === "household_energy" || alt.domain === "waste_practices"
+          ? "household_reduction_action"
+          : alt.domain === "school_college_travel"
+            ? "outdoor_exposure_action"
+            : "indoor_air_action";
+
     const outcome = logActivity({
       activityType: !hasVerifiedTransport
-        ? "indoor_air_action"
+        ? nonTransportCategory
         : swap.alternativeMode === "work_from_home"
           ? "avoided_travel"
           : swap.alternativeMode === "carpool"
@@ -121,7 +146,8 @@ export function SustainabilityView() {
       dedupeKey: `sust:${alt.id}`,
       baselineMode: hasVerifiedTransport ? swap.baselineMode : undefined,
       alternativeMode: hasVerifiedTransport ? swap.alternativeMode : undefined,
-      distanceKm: hasVerifiedTransport ? profile.dailyCommuteKm : undefined,
+      distanceKm: hasVerifiedTransport ? effectiveRoundTripKm : undefined,
+      distanceBasis: hasVerifiedTransport ? profile.commuteDistanceBasis : undefined,
       occupancy:
         hasVerifiedTransport && swap.alternativeMode === "carpool" ? 3 : 1,
     });
@@ -239,6 +265,30 @@ export function SustainabilityView() {
             <PersonalizationStatusStrip generatedFingerprint={generatedFingerprint} />
             <AiDisclosureNote />
           </AiPrivacyAccordion>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/20 px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <span>
+                <strong className="text-foreground">
+                  {locale === "hi" ? "स्थिरता प्रगति स्कोर:" : "Progress Score:"}
+                </strong>{" "}
+                {progressSnapshot.percentage}% ({progressSnapshot.completedActionsCount}{" "}
+                {locale === "hi" ? "कार्य" : "actions"})
+              </span>
+              <span className="text-muted-foreground">
+                {locale === "hi" ? "मासिक दर्ज बचत:" : "Monthly logged:"}{" "}
+                {activitySummary.monthlySavingsKgCo2e.toFixed(1)} kg CO₂e
+              </span>
+            </div>
+            <Link
+              href="/impact#progress"
+              className="font-medium text-primary hover:underline"
+            >
+              {locale === "hi"
+                ? "लक्ष्य और मासिक रिपोर्ट देखें →"
+                : "Goals & Monthly Report →"}
+            </Link>
+          </div>
         </CardContent>
       </Card>
 
@@ -320,7 +370,7 @@ export function SustainabilityView() {
                       <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 font-medium text-emerald-800 dark:text-emerald-300">
                         {locale === "hi" ? "अनुमानित लाभ:" : "Estimated benefit:"} ~
                         {detPreview.avoidedAnnualKgCo2e.toFixed(1)}{" "}
-                        {swap.gasUnitLabel ?? "kg CO₂e"}/yr avoided ({profile.dailyCommuteKm} km/day)
+                        {swap.gasUnitLabel ?? "kg CO₂e"}/yr avoided ({effectiveRoundTripKm} km/day)
                       </div>
                     ) : (
                       <div className="rounded-lg border border-border/80 bg-muted/30 px-3 py-2 text-muted-foreground">
@@ -374,7 +424,7 @@ export function SustainabilityView() {
                     <div className="flex flex-wrap items-center gap-2 pt-0.5">
                       {detPreview && swap.baselineMode && swap.alternativeMode ? (
                         <Link
-                          href={`/impact?baseline=${swap.baselineMode}&alternative=${swap.alternativeMode}&distance=${profile.dailyCommuteKm}`}
+                          href={`/impact?baseline=${swap.baselineMode}&alternative=${swap.alternativeMode}&distance=${effectiveRoundTripKm}`}
                           className={cn(
                             buttonVariants({ variant: "outline", size: "sm" }),
                             "gap-1.5 text-xs"

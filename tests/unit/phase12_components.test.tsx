@@ -229,6 +229,12 @@ describe("Phase 12.4 — Interactive User Flows, Loading/Error Recovery & Access
     });
 
     fireEvent.click(screen.getByRole("button", { name: /Save & Launch Workspace/i }));
+    expect(pushMock).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /explicitly consent to storing/i })
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Save & Launch Workspace/i }));
     expect(pushMock).toHaveBeenCalledWith("/dashboard");
   });
 

@@ -12,14 +12,18 @@ export async function POST(request: NextRequest) {
     schema: aiIndoorAirRequestSchema,
     rateBucketPrefix: "ai-indoor",
     defaultErrorMessage: "Gemini indoor air coach unavailable.",
-    execute: async ({ data, context, signal }) => ({
+    execute: async ({ data, context, forecast, signal }) => ({
       result: await runGeminiIndoorCoach({
         context,
+        forecast,
         roomFocus: data.roomFocus,
+        roomSize: data.roomSize,
         cookingStyle: data.cookingStyle,
         budgetTier: data.budgetTier ?? context.nonSensitiveProfileSummary.budgetTier,
         hasPurifier:
           data.hasPurifier ?? context.nonSensitiveProfileSummary.hasHepaPurifier,
+        selectedSources: data.selectedSources,
+        ventilationPreference: data.ventilationPreference,
         indoorSmokeNote: data.indoorSmokeNote,
         locale: data.locale,
         signal,

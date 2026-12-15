@@ -42,6 +42,14 @@ export function PersonalizationStatusStrip({
               {lbl}
             </Badge>
           ))}
+          <Badge
+            variant={profile.aiProfileSharingConsentAccepted ? "outline" : "secondary"}
+            className="text-[11px] font-normal"
+          >
+            {profile.aiProfileSharingConsentAccepted
+              ? phase04Dict.profile.aiConsentStatusShared
+              : phase04Dict.profile.aiConsentStatusLocalOnly}
+          </Badge>
         </div>
         <Link
           href="/profile"

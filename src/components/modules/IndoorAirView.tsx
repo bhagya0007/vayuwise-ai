@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   CheckSquare,
   Info,
@@ -18,10 +18,8 @@ import {
 } from "@/components/ai/AiTransparencyWidgets";
 import { PersonalizationStatusStrip } from "@/components/ai/PersonalizationStatusStrip";
 import { EmptyStateCard } from "@/components/common/Controls";
+import { IndoorIntelligencePanels } from "@/components/modules/indoor/IndoorIntelligencePanels";
 import { useAppPreferences } from "@/components/providers/AppProviders";
-import { useAiModuleRequest } from "@/hooks/useAiModuleRequest";
-import { toAiLocationPayload } from "@/lib/ai/client";
-import type { AiIndoorAirResponse } from "@/lib/ai/schemas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,7 +31,23 @@ import {
 } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { BudgetTier } from "@/types/domain";
+import { useAiModuleRequest } from "@/hooks/useAiModuleRequest";
+import { useAirQualityForecast } from "@/hooks/useAirQualityForecast";
+import { toAiLocationPayload } from "@/lib/ai/client";
+import type { AiIndoorAirResponse } from "@/lib/ai/schemas";
+import {
+  buildIndoorAirIntelligenceBundle,
+  deriveInitialIndoorSources,
+} from "@/lib/air-quality/indoor-intelligence";
+import { getLocalDateKey } from "@/lib/impact/activity-tracker";
+import { toGeminiSharedProfile } from "@/lib/personalization/profile-storage";
+import type {
+  BudgetTier,
+  CookingPractice,
+  IndoorDailyActionItem,
+  IndoorPollutionSourceKey,
+  RoomSizeCategory,
+} from "@/types/domain";
 
 const CHECKLIST_TEMPLATES = {
   en: [
@@ -54,8 +68,13 @@ export function IndoorAirView() {
   const {
     selectedLocation,
     profile,
+    activities,
+    clientNow,
     locale,
+    phase04Dict,
     recommendationFingerprint,
+    storedIndoorSources,
+    saveIndoorSources,
     logActivity,
     addToast,
   } = useAppPreferences();
@@ -63,11 +82,83 @@ export function IndoorAirView() {
   const [roomFocus, setRoomFocus] = useState<
     "whole_home" | "living_room" | "bedroom" | "kitchen" | "study_work"
   >("whole_home");
-  const [cookingStyle, setCookingStyle] = useState<
-    "lpg_gas" | "electric_induction" | "mixed" | "solid_fuel_nearby"
-  >(profile.cookingPractice ?? "lpg_gas");
-  const [budgetTier, setBudgetTier] = useState<BudgetTier>(profile.budgetTier);
+  const [roomSize, setRoomSize] = useState<RoomSizeCategory>("medium_living");
+
+  const [cookingOverride, setCookingOverride] = useState<CookingPractice | null>(null);
+  const [budgetOverride, setBudgetOverride] = useState<BudgetTier | null>(null);
+  const [purifierOverride, setPurifierOverride] = useState<boolean | null>(null);
+  const [sourceOverrides, setSourceOverrides] = useState<
+    IndoorPollutionSourceKey[] | null
+  >(null);
+
   const [completedChecklist, setCompletedChecklist] = useState<string[]>([]);
+  const [completedActionIds, setCompletedActionIds] = useState<string[]>([]);
+
+  const effectiveCookingStyle: CookingPractice =
+    cookingOverride ?? profile.cookingPractice ?? "lpg_gas";
+  const effectiveBudgetTier: BudgetTier = budgetOverride ?? profile.budgetTier;
+  const effectiveHasPurifier: boolean = purifierOverride ?? profile.hasHepaPurifier;
+
+  const {
+    activeForecast,
+    loading: loadingForecast,
+    apiError: forecastError,
+  } = useAirQualityForecast(selectedLocation, {
+    forecastDays: 3,
+    unavailableFallbackMessage:
+      locale === "hi"
+        ? "बाहरी वायु गुणवत्ता फ़ीड वर्तमान में अनुपलब्ध है।"
+        : "Outdoor air quality telemetry is currently unavailable.",
+  });
+
+  const inferredSources = useMemo(
+    () =>
+      deriveInitialIndoorSources({
+        cookingStyle: effectiveCookingStyle,
+        canCrossVentilate: profile.canCrossVentilate,
+        hasPurifier: effectiveHasPurifier,
+        ambientUsAqi:
+          activeForecast &&
+          activeForecast.provenance.dataSourceType !== "unavailable"
+            ? activeForecast.current.usAqi
+            : null,
+      }),
+    [
+      effectiveCookingStyle,
+      profile.canCrossVentilate,
+      effectiveHasPurifier,
+      activeForecast,
+    ]
+  );
+
+  const selectedSources = sourceOverrides ?? storedIndoorSources ?? inferredSources;
+
+  const indoorBundle = useMemo(
+    () =>
+      buildIndoorAirIntelligenceBundle({
+        forecast: activeForecast,
+        profile,
+        selectedSources,
+        roomFocus,
+        roomSize,
+        cookingStyle: effectiveCookingStyle,
+        budgetTier: effectiveBudgetTier,
+        hasPurifier: effectiveHasPurifier,
+        ventilationPreference: profile.ventilationPreference,
+        locale,
+      }),
+    [
+      activeForecast,
+      profile,
+      selectedSources,
+      roomFocus,
+      roomSize,
+      effectiveCookingStyle,
+      effectiveBudgetTier,
+      effectiveHasPurifier,
+      locale,
+    ]
+  );
 
   const {
     loading,
@@ -94,6 +185,15 @@ export function IndoorAirView() {
     addToast,
   });
 
+  const handleToggleSource = (key: IndoorPollutionSourceKey) => {
+    const base = sourceOverrides ?? storedIndoorSources ?? inferredSources;
+    const next = base.includes(key)
+      ? base.filter((item) => item !== key)
+      : [...base, key];
+    setSourceOverrides(next);
+    saveIndoorSources(next);
+  };
+
   const toggleChecklist = (item: { id: string; text: string }) => {
     const done = completedChecklist.includes(item.id);
     setCompletedChecklist((prev) =>
@@ -115,15 +215,61 @@ export function IndoorAirView() {
     }
   };
 
+  const effectiveCompletedActionIds = useMemo(() => {
+    const todayKey = clientNow ? getLocalDateKey(clientNow) : null;
+    const fromActivities = activities
+      .filter(
+        (rec) =>
+          rec.activityType === "indoor_air_action" &&
+          rec.dedupeKey.startsWith("indoor-plan:") &&
+          (!todayKey || rec.dateKey === todayKey)
+      )
+      .map((rec) => rec.dedupeKey.slice("indoor-plan:".length));
+    return Array.from(new Set([...completedActionIds, ...fromActivities]));
+  }, [activities, clientNow, completedActionIds]);
+
+  const handleToggleDailyAction = (action: IndoorDailyActionItem) => {
+    const done = effectiveCompletedActionIds.includes(action.id);
+    setCompletedActionIds((prev) =>
+      done ? prev.filter((id) => id !== action.id) : [...prev, action.id]
+    );
+    if (!done) {
+      const outcome = logActivity({
+        activityType: "indoor_air_action",
+        title: action.title.slice(0, 120),
+        dedupeKey: `indoor-plan:${action.id}`,
+      });
+      if (outcome.added) {
+        addToast(
+          locale === "hi"
+            ? "दैनिक इनडोर कार्य पूर्ण के रूप में दर्ज हुआ।"
+            : "Daily indoor action marked completed."
+        );
+      }
+    }
+  };
+
   const generateCoach = async () => {
+    const sharedProfile = toGeminiSharedProfile(profile);
     await execute({
       locale,
       location: toAiLocationPayload(selectedLocation),
-      profile,
+      profile: sharedProfile,
       roomFocus,
-      cookingStyle,
-      budgetTier,
-      hasPurifier: profile.hasHepaPurifier,
+      roomSize,
+      cookingStyle: sharedProfile
+        ? effectiveCookingStyle
+        : (cookingOverride ?? "lpg_gas"),
+      budgetTier: sharedProfile
+        ? effectiveBudgetTier
+        : (budgetOverride ?? "low_cost"),
+      hasPurifier: sharedProfile
+        ? effectiveHasPurifier
+        : (purifierOverride ?? false),
+      selectedSources: sourceOverrides ?? (sharedProfile ? selectedSources : undefined),
+      ventilationPreference: sharedProfile
+        ? profile.ventilationPreference
+        : undefined,
     });
   };
 
@@ -132,11 +278,11 @@ export function IndoorAirView() {
   return (
     <div className="space-y-4">
       <div className="flex items-start gap-2 rounded-xl border border-sky-500/35 bg-sky-500/8 px-3.5 py-2.5 text-xs text-muted-foreground">
-        <Info className="mt-0.5 size-3.5 shrink-0 text-sky-400" aria-hidden="true" />
+        <Info className="mt-0.5 size-3.5 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
         <span>
           {locale === "hi"
-            ? "इनडोर हवा सीधे मापी नहीं गई है — सुझाव Open-Meteo बाहरी डेटा और आपके घर के सेटअप पर आधारित हैं। ओज़ोन जनरेटर या केवल पौधों पर निर्भर न रहें।"
-            : "Indoor levels are unmeasured — guidance adapts outdoor Open-Meteo data to your home setup. Avoid ozone generators and never rely on houseplants alone."}
+            ? "इनडोर हवा सीधे मापी नहीं गई है — बाहरी Open-Meteo AQI कभी भी घर के भीतर की हवा का माप नहीं है। ओज़ोन जनरेटर या केवल पौधों पर निर्भर न रहें।"
+            : "Indoor levels are unmeasured and outdoor US AQI does not measure indoor room air. Guidance adapts outdoor Open-Meteo data to your home setup; avoid ozone generators and never rely on houseplants alone."}
         </span>
       </div>
 
@@ -149,8 +295,8 @@ export function IndoorAirView() {
               </h1>
               <CardDescription>
                 {locale === "hi"
-                  ? `${selectedLocation.name} के लिए कम-धुएं और सुरक्षित वेंटिलेशन सलाह।`
-                  : `Practical ventilation and low-smoke steps for ${selectedLocation.name}.`}
+                  ? `${selectedLocation.name} के लिए स्रोत-नियंत्रण, HEPA और वेंटिलेशन बुद्धिमत्ता।`
+                  : `Indoor source intelligence, ventilation timing, and filtration guidance for ${selectedLocation.name}.`}
               </CardDescription>
             </div>
             <Button
@@ -171,7 +317,7 @@ export function IndoorAirView() {
         </CardHeader>
 
         <CardContent className="space-y-3">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1">
               <Label htmlFor="indoor-room-select" className="text-xs">
                 {locale === "hi" ? "कमरा" : "Room"}
@@ -201,21 +347,49 @@ export function IndoorAirView() {
             </div>
 
             <div className="space-y-1">
+              <Label htmlFor="indoor-room-size" className="text-xs">
+                {locale === "hi" ? "कमरे का आकार" : "Room Size"}
+              </Label>
+              <select
+                id="indoor-room-size"
+                value={roomSize}
+                onChange={(e) => setRoomSize(e.target.value as RoomSizeCategory)}
+                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              >
+                <option value="compact_bedroom">
+                  {locale === "hi" ? "छोटा कमरा (~10–15 m²)" : "Compact Bedroom (~10–15 m²)"}
+                </option>
+                <option value="medium_living">
+                  {locale === "hi" ? "मध्यम कक्ष (~15–25 m²)" : "Standard Room (~15–25 m²)"}
+                </option>
+                <option value="open_large_space">
+                  {locale === "hi" ? "बड़ा खुला हॉल (>25 m²)" : "Large Open Space (>25 m²)"}
+                </option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
               <Label htmlFor="indoor-cooking-select" className="text-xs">
-                {locale === "hi" ? "रसोई" : "Cooking Setup"}
+                {locale === "hi" ? "रसोई प्रणाली" : "Cooking Setup"}
               </Label>
               <select
                 id="indoor-cooking-select"
-                value={cookingStyle}
+                value={effectiveCookingStyle}
                 onChange={(e) =>
-                  setCookingStyle(e.target.value as typeof cookingStyle)
+                  setCookingOverride(e.target.value as CookingPractice)
                 }
                 className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
               >
-                <option value="lpg_gas">LPG / PNG Gas Stove</option>
-                <option value="electric_induction">Electric / Induction</option>
-                <option value="mixed">Mixed Gas & Electric</option>
-                <option value="solid_fuel_nearby">Solid Fuel / Biomass Nearby</option>
+                {(
+                  Object.entries(phase04Dict.cookingPractices) as [
+                    CookingPractice,
+                    string,
+                  ][]
+                ).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -225,8 +399,8 @@ export function IndoorAirView() {
               </Label>
               <select
                 id="indoor-budget-select"
-                value={budgetTier}
-                onChange={(e) => setBudgetTier(e.target.value as BudgetTier)}
+                value={effectiveBudgetTier}
+                onChange={(e) => setBudgetOverride(e.target.value as BudgetTier)}
                 className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
               >
                 <option value="free">
@@ -242,6 +416,24 @@ export function IndoorAirView() {
             </div>
           </div>
 
+          <label
+            htmlFor="indoor-has-hepa"
+            className="flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-border/80 bg-muted/20 px-3 py-2 text-xs font-medium text-foreground"
+          >
+            <input
+              id="indoor-has-hepa"
+              type="checkbox"
+              checked={effectiveHasPurifier}
+              onChange={(e) => setPurifierOverride(e.target.checked)}
+              className="size-4 rounded border-input accent-primary"
+            />
+            <span>
+              {locale === "hi"
+                ? "इस कमरे में मैकेनिकल True-HEPA प्यूरीफ़ायर उपलब्ध है"
+                : "Mechanical True-HEPA purifier available in this room"}
+            </span>
+          </label>
+
           <AiPrivacyAccordion
             summaryLabel={
               locale === "hi" ? "AI गोपनीयता और प्रोफ़ाइल संदर्भ" : "AI privacy & profile context"
@@ -253,7 +445,7 @@ export function IndoorAirView() {
         </CardContent>
       </Card>
 
-      {/* Compact Top Actions Checklist */}
+      {/* Deterministic Checklist Preserved for Daily Quick Habits */}
       <Card>
         <CardHeader className="pb-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -292,6 +484,18 @@ export function IndoorAirView() {
           })}
         </CardContent>
       </Card>
+
+      {/* Deterministic Indoor Air Quality Intelligence (Parts 2–5) */}
+      <IndoorIntelligencePanels
+        bundle={indoorBundle}
+        loadingForecast={loadingForecast}
+        forecastError={forecastError}
+        selectedSources={selectedSources}
+        onToggleSource={handleToggleSource}
+        completedActionIds={effectiveCompletedActionIds}
+        onToggleDailyAction={handleToggleDailyAction}
+        locale={locale}
+      />
 
       {errorState ? (
         <AiErrorRecoveryCard
@@ -401,13 +605,13 @@ export function IndoorAirView() {
         <EmptyStateCard
           title={
             locale === "hi"
-              ? "कमरे के अनुसार इनडोर वायु योजना बनाएं"
-              : "Build a Room-Specific Indoor Air Plan"
+              ? "AI कमरे की व्याख्या जोड़ें"
+              : "Add AI Room-Specific Explanation"
           }
           description={
             locale === "hi"
-              ? "कमरा, खाना पकाने की प्रणाली और बजट चुनें और व्यक्तिगत सुरक्षा सुझाव पाएं।"
-              : "Choose room focus, cooking fuel, and budget above to receive practical low-smoke filtration and ventilation steps."
+              ? "ऊपर दिए स्रोत व वेंटिलेशन विश्लेषण के साथ कस्टमाइज़्ड Gemini व्याख्या पाने के लिए इनडोर योजना बनाएँ चुनें।"
+              : "Choose room focus, size, cooking fuel, and budget above to layer a personalized Gemini explanation atop your local indoor assessment."
           }
           action={
             <Button type="button" onClick={() => void generateCoach()}>

@@ -7,6 +7,7 @@ import {
   summarizeForecast,
 } from "@/lib/air-quality/intelligence";
 import { buildNormalizedPersonalizationContext } from "@/lib/personalization/engine";
+import { resolveEffectiveRoundTripKm } from "@/lib/personalization/profile-storage";
 import type {
   AirQualityForecast,
   DataSourceType,
@@ -82,12 +83,19 @@ export interface GeminiAirQualityContext {
     lifestyleCategory: string;
     workScheduleMode: string;
     outdoorPreference: string;
+    preferredOutdoorActivity: string;
+    homeCityName: string;
+    workplaceCityName: string | null;
+    preferredForecastLocation: string;
     primaryCommute: string;
     dailyCommuteKm: number;
+    commuteDistanceBasis: string;
+    effectiveRoundTripKm: number;
     commuteDaysPerWeek: number;
     vehicleOccupancy: number;
     hasHepaPurifier: boolean;
     canCrossVentilate: boolean;
+    ventilationPreference: string;
     cookingPractice: string;
     budgetTier: string;
     sustainabilityGoals: string[];
@@ -216,12 +224,21 @@ export function buildGeminiAirQualityContext(
       lifestyleCategory: profile.lifestyleCategory ?? "family_household",
       workScheduleMode: profile.workScheduleMode ?? "onsite",
       outdoorPreference: profile.outdoorPreference ?? "mixed_errands",
+      preferredOutdoorActivity: profile.preferredOutdoorActivity ?? "walking",
+      homeCityName:
+        (profile.homeLocation ?? profile.selectedLocation)?.name ??
+        forecast.location.name,
+      workplaceCityName: profile.workplaceLocation?.name ?? null,
+      preferredForecastLocation: profile.preferredForecastLocation ?? "home",
       primaryCommute: personalizationContext.transportationPreferences.primaryCommute,
       dailyCommuteKm: profile.dailyCommuteKm,
+      commuteDistanceBasis: profile.commuteDistanceBasis ?? "round_trip",
+      effectiveRoundTripKm: resolveEffectiveRoundTripKm(profile),
       commuteDaysPerWeek: profile.commuteDaysPerWeek ?? 5,
       vehicleOccupancy: personalizationContext.transportationPreferences.vehicleOccupancy,
       hasHepaPurifier: profile.hasHepaPurifier,
       canCrossVentilate: profile.canCrossVentilate,
+      ventilationPreference: profile.ventilationPreference ?? "lower_aqi_windows",
       cookingPractice: profile.cookingPractice ?? "lpg_gas",
       budgetTier: profile.budgetTier,
       sustainabilityGoals: personalizationContext.sustainabilityObjectives,

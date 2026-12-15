@@ -40,6 +40,7 @@ import {
 } from "@/lib/ai/client";
 import type { AiChatResponse } from "@/lib/ai/schemas";
 import { classifyUsAqi } from "@/lib/air-quality/intelligence";
+import { toGeminiSharedProfile } from "@/lib/personalization/profile-storage";
 import { cn } from "@/lib/utils";
 
 const QUICK_ACTIONS = {
@@ -182,7 +183,7 @@ export function AssistantView() {
         history: historyPayload,
         locale,
         location: toAiLocationPayload(selectedLocation),
-        profile,
+        profile: toGeminiSharedProfile(profile),
       },
     });
 
@@ -211,6 +212,7 @@ export function AssistantView() {
         structured: payload.data,
         citations: payload.citations,
         contextMeta: payload.contextMeta ?? undefined,
+        toolsUsed: payload.toolsUsed,
       },
     ]);
   };
@@ -245,6 +247,7 @@ export function AssistantView() {
         aiGenerated: false,
         structured: fb,
         contextMeta: errorState.contextMeta,
+        toolsUsed: errorState.toolsUsed,
       },
     ]);
     setErrorState(null);
@@ -439,6 +442,7 @@ export function AssistantView() {
               <AssistantMessageBubble
                 key={msg.id}
                 msg={msg}
+                locale={locale}
                 isLatestAssistant={msg.id === latestAssistantId}
                 isLoading={isLoading}
                 copiedId={copiedId}
@@ -454,6 +458,11 @@ export function AssistantView() {
                 <Bot className="size-4" aria-hidden="true" />
               </div>
               <div className="w-full max-w-md space-y-2 rounded-2xl border border-border bg-muted/45 p-4">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {locale === "hi"
+                    ? "वायु गुणवत्ता संदर्भ और आवश्यक होने पर सत्यापित टूल की जांच हो रही है…"
+                    : "Reviewing air quality context & running verified tools if needed…"}
+                </p>
                 <Skeleton className="h-3.5 w-3/4" />
                 <Skeleton className="h-3.5 w-1/2" />
               </div>

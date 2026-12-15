@@ -1,12 +1,41 @@
 import { CURRENT_PROFILE_VERSION } from "@/lib/personalization/profile-storage";
 import type {
+  CommuteDistanceBasis,
   CommuteMode,
   FamilyProfile,
   GeoLocation,
   LifestyleCategory,
   Locale,
+  PreferredForecastTarget,
+  PreferredOutdoorActivity,
   SustainabilityGoal,
+  VentilationPreference,
 } from "@/types/domain";
+
+export const COMMUTE_DISTANCE_BASES: readonly CommuteDistanceBasis[] = [
+  "round_trip",
+  "one_way",
+] as const;
+
+export const FORECAST_LOCATION_TARGETS: readonly PreferredForecastTarget[] = [
+  "home",
+  "workplace",
+  "custom",
+] as const;
+
+export const OUTDOOR_ACTIVITY_OPTIONS: readonly PreferredOutdoorActivity[] = [
+  "walking",
+  "running_jogging",
+  "cycling",
+  "outdoor_errands",
+  "none_indoors",
+] as const;
+
+export const VENTILATION_PREFERENCES: readonly VentilationPreference[] = [
+  "lower_aqi_windows",
+  "keep_sealed_high_aqi",
+  "natural_cross_ventilation",
+] as const;
 
 export const SELECT_CONTROL_CLASS =
   "h-9 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring";
@@ -59,6 +88,9 @@ export function buildInitialProfileDraft(
     ...profile,
     profileVersion: CURRENT_PROFILE_VERSION,
     cityId: profile.cityId ?? fallbackLocation.id,
+    homeLocation: profile.homeLocation ?? profile.selectedLocation ?? fallbackLocation,
+    workplaceLocation: profile.workplaceLocation ?? null,
+    preferredForecastLocation: profile.preferredForecastLocation ?? "home",
     ...(options.includeSelectedLocation
       ? { selectedLocation: profile.selectedLocation ?? fallbackLocation }
       : {}),
@@ -66,6 +98,9 @@ export function buildInitialProfileDraft(
     primaryCommute:
       profile.primaryCommute === "walk_cycle" ? "walk" : profile.primaryCommute,
     workScheduleMode: profile.workScheduleMode ?? "onsite",
+    commuteDistanceBasis: profile.commuteDistanceBasis ?? "round_trip",
+    preferredOutdoorActivity: profile.preferredOutdoorActivity ?? "walking",
+    ventilationPreference: profile.ventilationPreference ?? "lower_aqi_windows",
     commuteDurationMinutes: profile.commuteDurationMinutes ?? 35,
     commuteDaysPerWeek: profile.commuteDaysPerWeek ?? 5,
     workingWeeksPerYear: profile.workingWeeksPerYear ?? 48,
@@ -75,5 +110,9 @@ export function buildInitialProfileDraft(
       "cleaner_indoor_air",
       "reduce_commute_emissions",
     ],
+    storageConsentAccepted: Boolean(profile.storageConsentAccepted),
+    aiProfileSharingConsentAccepted: Boolean(
+      profile.aiProfileSharingConsentAccepted
+    ),
   };
 }

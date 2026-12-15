@@ -188,11 +188,20 @@ describe("Phase 01 & 01.1 UI/UX & Dashboard Suite", () => {
     expect(screen.getByRole("alert")).toBeDefined();
 
     fireEvent.change(adultsInput, { target: { value: "3" } });
+    // Explicit consent is required before saving to localStorage
+    fireEvent.click(screen.getByRole("button", { name: /Save Preferences/i }));
+    expect(window.localStorage.getItem("vayuwise.profile.v1")).toBeNull();
+
+    const consentCheckbox = screen.getByRole("checkbox", {
+      name: /explicitly consent to storing/i,
+    });
+    fireEvent.click(consentCheckbox);
     fireEvent.click(screen.getByRole("button", { name: /Save Preferences/i }));
 
     const saved = window.localStorage.getItem("vayuwise.profile.v1");
     expect(saved).not.toBeNull();
     expect(saved).toContain('"householdAdults":3');
+    expect(saved).toContain('"storageConsentAccepted":true');
   });
 
   test("AssistantView supports suggested questions, error recovery fallback, and clear controls", async () => {

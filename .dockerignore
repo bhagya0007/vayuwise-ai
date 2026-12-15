@@ -1,0 +1,41 @@
+# Dependencies & caches
+node_modules
+.pnp
+.pnp.*
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Build & TypeScript caches
+.next
+out
+build
+*.tsbuildinfo
+next-env.d.ts
+
+# Git & CI metadata
+.git
+.github
+.gitignore
+
+# Secrets & environment files (supplied strictly at runtime on Cloud Run)
+.env
+.env.*
+
+# Test, coverage & verification artifacts
+coverage
+playwright-report
+test-results
+blob-report
+playwright/.cache
+tests
+docs
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.vscode
+.idea
+*.pem
+*.key

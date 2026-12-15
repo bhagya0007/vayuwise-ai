@@ -104,15 +104,25 @@ export function OnboardingWizard() {
       draft.selectedLocation ??
       selectedLocation;
 
+    if (!draft.storageConsentAccepted) {
+      addToast(phase04Dict.profile.consentRequiredError, "info");
+      return;
+    }
+
     const candidate: FamilyProfile = {
       ...draft,
       profileVersion: CURRENT_PROFILE_VERSION,
       onboardingCompleted: true,
+      homeLocation: chosenLoc,
       selectedLocation: chosenLoc,
       cityId: chosenLoc.id,
       preferredLocale: locale,
       hasRespiratorySensitivity: Boolean(
         draft.sensitivityOptIn && draft.hasRespiratorySensitivity
+      ),
+      storageConsentAccepted: true,
+      aiProfileSharingConsentAccepted: Boolean(
+        draft.aiProfileSharingConsentAccepted
       ),
     };
 
@@ -123,7 +133,11 @@ export function OnboardingWizard() {
     }
 
     selectLocation(chosenLoc, { persistPreference: true });
-    saveProfile(parsed.data);
+    const saved = saveProfile(parsed.data);
+    if (!saved) {
+      addToast(phase04Dict.profile.consentRequiredError, "info");
+      return;
+    }
     addToast(
       locale === "hi"
         ? "वैयक्तिकृत प्रोफ़ाइल सहेजी गई!"

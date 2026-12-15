@@ -1,11 +1,15 @@
 import type {
   ActivityType,
   BudgetTier,
+  CommuteDistanceBasis,
   CommuteMode,
   CookingPractice,
   LifestyleCategory,
   Locale,
+  PreferredForecastTarget,
+  PreferredOutdoorActivity,
   SustainabilityGoal,
+  VentilationPreference,
   WorkScheduleMode,
 } from "@/types/domain";
 
@@ -14,6 +18,10 @@ export interface Phase04Dictionary {
   workSchedules: Record<WorkScheduleMode, string>;
   cookingPractices: Record<CookingPractice, string>;
   commuteModes: Record<CommuteMode, string>;
+  commuteDistanceBases: Record<CommuteDistanceBasis, string>;
+  forecastLocationTargets: Record<PreferredForecastTarget, string>;
+  outdoorActivities: Record<PreferredOutdoorActivity, string>;
+  ventilationPreferences: Record<VentilationPreference, string>;
   budgetLabels: Record<BudgetTier, string>;
   sustainabilityGoals: Record<SustainabilityGoal, string>;
   activityTypes: Record<ActivityType, string>;
@@ -45,6 +53,24 @@ export interface Phase04Dictionary {
     occupancyLabel: string;
     cookingLabel: string;
     goalsLabel: string;
+    homeCityLabel: string;
+    workplaceCityLabel: string;
+    workplaceNoneOption: string;
+    preferredForecastLabel: string;
+    distanceBasisLabel: string;
+    outdoorActivityLabel: string;
+    ventilationPrefLabel: string;
+    completenessTitle: string;
+    resetBtn: string;
+    consentTitle: string;
+    consentDesc: string;
+    consentCheckboxLabel: string;
+    consentRequiredError: string;
+    aiConsentTitle: string;
+    aiConsentDesc: string;
+    aiConsentCheckboxLabel: string;
+    aiConsentStatusShared: string;
+    aiConsentStatusLocalOnly: string;
   };
   impact: {
     badge: string;
@@ -88,6 +114,36 @@ export interface Phase04Dictionary {
     body: string;
     tailoredFor: string;
   };
+  proactive: {
+    sectionTitle: string;
+    sectionSubtitle: string;
+    topPickLabel: string;
+    additionalHeading: string;
+    historyHeading: string;
+    noPendingTitle: string;
+    noPendingDesc: string;
+    markCompleted: string;
+    dismiss: string;
+    snooze: string;
+    viewEvidence: string;
+    explainWithAi: string;
+    explainingWithAi: string;
+    aiExplanationTitle: string;
+    aiConsentNote: string;
+    categories: Record<
+      | "outdoor_pollution"
+      | "smart_ventilation"
+      | "personalized_commute"
+      | "indoor_action"
+      | "sustainability_goal"
+      | "forecast_change",
+      string
+    >;
+    statuses: Record<
+      "new" | "viewed" | "completed" | "dismissed" | "snoozed" | "expired",
+      string
+    >;
+  };
 }
 
 export const PHASE04_DICTIONARY: Record<Locale, Phase04Dictionary> = {
@@ -129,6 +185,27 @@ export const PHASE04_DICTIONARY: Record<Locale, Phase04Dictionary> = {
       work_from_home: "Remote Work / Study",
       walk_cycle: "Walk / Cycle",
     },
+    commuteDistanceBases: {
+      round_trip: "Total Daily Round-Trip",
+      one_way: "One-Way Distance (auto ×2)",
+    },
+    forecastLocationTargets: {
+      home: "Home City",
+      workplace: "Workplace City",
+      custom: "Custom / Active Header City",
+    },
+    outdoorActivities: {
+      walking: "Walking",
+      running_jogging: "Running / Jogging",
+      cycling: "Cycling",
+      outdoor_errands: "Outdoor Errands",
+      none_indoors: "Indoors Only",
+    },
+    ventilationPreferences: {
+      lower_aqi_windows: "Brief Lower-AQI Windows Only",
+      keep_sealed_high_aqi: "Keep Sealed During High Ambient AQI",
+      natural_cross_ventilation: "Natural Cross-Ventilation When Clear",
+    },
     budgetLabels: {
       free: "Zero-Cost Actions Only",
       low_cost: "Low-Cost Practical Swaps",
@@ -146,6 +223,9 @@ export const PHASE04_DICTIONARY: Record<Locale, Phase04Dictionary> = {
       carpooled: "Shared Carpool",
       avoided_travel: "Avoided / Remote Travel",
       indoor_air_action: "Indoor Air Action",
+      outdoor_exposure_action: "Outdoor Exposure Timing",
+      household_reduction_action: "Household Source Reduction",
+      ventilation_practice: "Smart Ventilation Habit",
       daily_planner_action: "Planner Slot Completed",
       community_action: "Community Smog Action",
     },
@@ -184,6 +264,29 @@ export const PHASE04_DICTIONARY: Record<Locale, Phase04Dictionary> = {
       occupancyLabel: "Vehicle Occupancy (People)",
       cookingLabel: "Primary Cooking Practice",
       goalsLabel: "Sustainability & Protection Goals",
+      homeCityLabel: "Home City",
+      workplaceCityLabel: "Optional Workplace City",
+      workplaceNoneOption: "None / Not applicable",
+      preferredForecastLabel: "Preferred Forecast Target",
+      distanceBasisLabel: "Distance Basis",
+      outdoorActivityLabel: "Preferred Outdoor Activity",
+      ventilationPrefLabel: "Ventilation Preference",
+      completenessTitle: "Profile Completeness",
+      resetBtn: "Reset to Defaults",
+      consentTitle: "Privacy & Explicit Local Storage Consent (Required to Save Locally)",
+      consentDesc:
+        "VayuWise AI stores your optional routine preferences strictly in this browser (no database, names, street addresses, or medical records). Deterministic dashboard, planner, and impact calculations use this local profile inside your browser even if AI sharing below is off.",
+      consentCheckboxLabel:
+        "I understand and explicitly consent to storing my non-sensitive environmental profile locally in this browser.",
+      consentRequiredError:
+        "Please tick the explicit privacy consent box below before saving your personal environmental profile.",
+      aiConsentTitle: "Optional Consent: Share Minimal Context with Gemini AI",
+      aiConsentDesc:
+        "Optional and disabled by default. When checked, only minimal non-sensitive fields (city/workplace city, commute mode & distance, outdoor activity preference, filtration/ventilation preference, budget, language) are sent to Gemini during AI requests. Decline to keep local personalization only without sending profile fields to Gemini.",
+      aiConsentCheckboxLabel:
+        "Optional: Also allow VayuWise AI to share my minimal non-sensitive routine context with Gemini when I request AI guidance.",
+      aiConsentStatusShared: "Gemini Sharing: Enabled",
+      aiConsentStatusLocalOnly: "Gemini Sharing: Off (Local Personalization Only)",
     },
     impact: {
       badge: "Verified Emission Factors · Transparent Math",
@@ -227,6 +330,42 @@ export const PHASE04_DICTIONARY: Record<Locale, Phase04Dictionary> = {
       body: "Your active city or preferences changed since this response was generated. Regenerate to align with your current profile.",
       tailoredFor: "Tailored using",
     },
+    proactive: {
+      sectionTitle: "Proactive Environmental Intelligence",
+      sectionSubtitle:
+        "Deterministic, context-aware recommendations ranked from outdoor forecasts, indoor setup, commute choices, and your goals.",
+      topPickLabel: "Most Relevant Now",
+      additionalHeading: "Additional Recommended Actions",
+      historyHeading: "Completed, Dismissed & Lifecycle History",
+      noPendingTitle: "All active recommendations handled",
+      noPendingDesc:
+        "You have completed, snoozed, or dismissed all currently relevant items. New suggestions appear automatically if forecasts shift or cooldowns end.",
+      markCompleted: "Mark completed",
+      dismiss: "Dismiss",
+      snooze: "Snooze 4h",
+      viewEvidence: "View supporting evidence",
+      explainWithAi: "Explain with Vayu AI",
+      explainingWithAi: "Analyzing triggers...",
+      aiExplanationTitle: "Vayu AI Contextual Explanation",
+      aiConsentNote:
+        "Personal routine, goal, and activity context are shared with Gemini only if enabled in Profile Privacy Settings.",
+      categories: {
+        outdoor_pollution: "Outdoor Pollution",
+        smart_ventilation: "Smart Ventilation",
+        personalized_commute: "Personalized Commute",
+        indoor_action: "Indoor Air Action",
+        sustainability_goal: "Sustainability Goal",
+        forecast_change: "Forecast Change",
+      },
+      statuses: {
+        new: "New",
+        viewed: "Viewed",
+        completed: "Completed",
+        dismissed: "Dismissed",
+        snoozed: "Snoozed",
+        expired: "Expired",
+      },
+    },
   },
   hi: {
     profileTypes: {
@@ -266,6 +405,27 @@ export const PHASE04_DICTIONARY: Record<Locale, Phase04Dictionary> = {
       work_from_home: "वर्क फ्रॉम होम / ऑनलाइन अध्ययन",
       walk_cycle: "पैदल / साइकिल",
     },
+    commuteDistanceBases: {
+      round_trip: "कुल दैनिक राउंड-ट्रिप दूरी",
+      one_way: "एक-तरफा दूरी (स्वतः ×2)",
+    },
+    forecastLocationTargets: {
+      home: "घर का शहर",
+      workplace: "कार्यस्थल का शहर",
+      custom: "वर्तमान चयनित शहर",
+    },
+    outdoorActivities: {
+      walking: "सैर / पैदल चलना",
+      running_jogging: "दौड़ / जॉगिंग",
+      cycling: "साइकिल चलाना",
+      outdoor_errands: "बाहरी आवश्यक कार्य",
+      none_indoors: "केवल इनडोर गतिविधियाँ",
+    },
+    ventilationPreferences: {
+      lower_aqi_windows: "केवल कम AQI अवधि में संक्षिप्त वेंटिलेशन",
+      keep_sealed_high_aqi: "अधिक बाहरी AQI में खिड़कियाँ बंद रखें",
+      natural_cross_ventilation: "हवा साफ होने पर क्रॉस-वेंटिलेशन",
+    },
     budgetLabels: {
       free: "केवल शून्य-खर्च उपाय",
       low_cost: "कम खर्च वाले व्यावहारिक बदलाव",
@@ -283,6 +443,9 @@ export const PHASE04_DICTIONARY: Record<Locale, Phase04Dictionary> = {
       carpooled: "साझा कारपूल किया",
       avoided_travel: "यात्रा टाली / रिमोट कार्य",
       indoor_air_action: "इनडोर वायु सुरक्षा कार्य",
+      outdoor_exposure_action: "बाहरी समय प्रबंधन",
+      household_reduction_action: "घरेलू प्रदूषण कमी कार्य",
+      ventilation_practice: "स्मार्ट वेंटिलेशन अभ्यास",
       daily_planner_action: "दैनिक योजना कार्य पूर्ण",
       community_action: "सामुदायिक कार्य",
     },
@@ -321,6 +484,29 @@ export const PHASE04_DICTIONARY: Record<Locale, Phase04Dictionary> = {
       occupancyLabel: "वाहन में यात्री संख्या",
       cookingLabel: "रसोई ईंधन प्रकार",
       goalsLabel: "स्थिरता और सुरक्षा लक्ष्य",
+      homeCityLabel: "घर का शहर",
+      workplaceCityLabel: "वैकल्पिक कार्यस्थल शहर",
+      workplaceNoneOption: "कोई नहीं / लागू नहीं",
+      preferredForecastLabel: "पसंदीदा पूर्वानुमान स्थान",
+      distanceBasisLabel: "दूरी का आधार",
+      outdoorActivityLabel: "पसंदीदा बाहरी गतिविधि",
+      ventilationPrefLabel: "वेंटिलेशन प्राथमिकता",
+      completenessTitle: "प्रोफ़ाइल पूर्णता",
+      resetBtn: "डिफ़ॉल्ट पर रीसेट करें",
+      consentTitle: "गोपनीयता और स्पष्ट स्थानीय स्टोरेज सहमति (ब्राउज़र में सहेजने हेतु आवश्यक)",
+      consentDesc:
+        "VayuWise AI आपकी वैकल्पिक दिनचर्या प्राथमिकताओं को केवल इस ब्राउज़र में सहेजता है (कोई डेटाबेस, नाम, सटीक पता या मेडिकल रिकॉर्ड नहीं)। नीचे दी गई Gemini साझाकरण सहमति बंद होने पर भी डैशबोर्ड, प्लानर और प्रभाव गणना स्थानीय रूप से काम करती रहेंगी।",
+      consentCheckboxLabel:
+        "मैं समझता/समझती हूँ और इस ब्राउज़र में अपनी गैर-संवेदनशील पर्यावरण प्रोफ़ाइल स्थानीय रूप से सहेजने की स्पष्ट सहमति देता/देती हूँ।",
+      consentRequiredError:
+        "अपनी व्यक्तिगत पर्यावरण प्रोफ़ाइल सहेजने से पहले कृपया नीचे दी गई स्पष्ट गोपनीयता सहमति पर टिक करें।",
+      aiConsentTitle: "वैकल्पिक सहमति: Gemini AI के साथ न्यूनतम संदर्भ साझा करना",
+      aiConsentDesc:
+        "यह विकल्प वैकल्पिक है और डिफ़ॉल्ट रूप से बंद रहता है। चालू करने पर, AI अनुरोध के समय केवल न्यूनतम गैर-संवेदनशील जानकारी (शहर/कार्यस्थल शहर, यात्रा माध्यम व दूरी, बाहरी गतिविधि, फ़िल्ट्रेशन/वेंटिलेशन, बजट, भाषा) Gemini को भेजी जाती है। इसे बंद रखने पर प्रोफ़ाइल केवल स्थानीय रूप से उपयोग होगी और Gemini को नहीं भेजी जाएगी।",
+      aiConsentCheckboxLabel:
+        "वैकल्पिक: जब मैं AI मार्गदर्शन का अनुरोध करूं, तो Gemini के साथ मेरा न्यूनतम गैर-संवेदनशील दिनचर्या संदर्भ साझा करने की अनुमति दें।",
+      aiConsentStatusShared: "Gemini साझाकरण: सक्रिय",
+      aiConsentStatusLocalOnly: "Gemini साझाकरण: बंद (केवल स्थानीय वैयक्तिकरण)",
     },
     impact: {
       badge: "सत्यापित उत्सर्जन कारक · पारदर्शी गणना",
@@ -363,6 +549,42 @@ export const PHASE04_DICTIONARY: Record<Locale, Phase04Dictionary> = {
       title: "प्रोफ़ाइल या स्थान बदला गया",
       body: "यह सुझाव बनने के बाद आपका शहर या प्राथमिकताएँ बदली हैं। अद्यतन सुझावों के लिए रीफ़्रेश करें।",
       tailoredFor: "इन प्राथमिकताओं पर आधारित",
+    },
+    proactive: {
+      sectionTitle: "सक्रिय पर्यावरण बुद्धिमत्ता",
+      sectionSubtitle:
+        "बाहरी पूर्वानुमान, घरेलू स्रोत, यात्रा प्राथमिकता और आपके लक्ष्यों के आधार पर पारदर्शी प्राथमिकता वाले सुझाव।",
+      topPickLabel: "वर्तमान प्रमुख अनुशंसा",
+      additionalHeading: "अतिरिक्त अनुशंसित कार्य",
+      historyHeading: "पूर्ण, अस्वीकृत और जीवनचक्र इतिहास",
+      noPendingTitle: "सभी सक्रिय अनुशंसाएँ पूरी या प्रबंधित",
+      noPendingDesc:
+        "वर्तमान सभी सक्रिय सुझाव पूर्ण, स्नूज़ या अस्वीकृत किए जा चुके हैं। पूर्वानुमान में बदलाव होने पर नए सुझाव स्वतः दिखाई देंगे।",
+      markCompleted: "पूर्ण चिह्नित करें",
+      dismiss: "हटाएं",
+      snooze: "4 घंटे टालें",
+      viewEvidence: "सहायक साक्ष्य देखें",
+      explainWithAi: "Vayu AI से समझें",
+      explainingWithAi: "विश्लेषण जारी...",
+      aiExplanationTitle: "Vayu AI संदर्भात्मक व्याख्या",
+      aiConsentNote:
+        "आपकी दिनचर्या, लक्ष्य और गतिविधि विवरण Gemini को केवल तभी भेजे जाते हैं जब आपने प्रोफ़ाइल में AI सहमति चालू की हो।",
+      categories: {
+        outdoor_pollution: "बाहरी प्रदूषण",
+        smart_ventilation: "स्मार्ट वेंटिलेशन",
+        personalized_commute: "व्यक्तिगत आवागमन",
+        indoor_action: "इनडोर वायु कार्य",
+        sustainability_goal: "स्थिरता लक्ष्य",
+        forecast_change: "पूर्वानुमान बदलाव",
+      },
+      statuses: {
+        new: "नया",
+        viewed: "देखा गया",
+        completed: "पूर्ण",
+        dismissed: "हटाया गया",
+        snoozed: "स्नूज़",
+        expired: "समाप्त",
+      },
     },
   },
 };

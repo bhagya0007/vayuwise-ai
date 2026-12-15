@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { resolveVerifiedCitations } from "@/lib/ai/knowledge-registry";
@@ -7,7 +8,10 @@ import {
 } from "@/lib/air-quality/gemini-context";
 import { getServerEnv } from "@/config/env";
 import { checkRateLimit } from "@/lib/cache/memory-cache";
-import { DEFAULT_FAMILY_PROFILE } from "@/lib/personalization/profile-storage";
+import {
+  DEFAULT_FAMILY_PROFILE,
+  toGeminiSharedProfile,
+} from "@/lib/personalization/profile-storage";
 import { openMeteoAirQualityService } from "@/services/air-quality/open-meteo";
 import type { GeminiExecutionResult } from "@/services/gemini/gemini-service";
 import type {
@@ -19,44 +23,117 @@ import type {
 
 const MAX_BODY_BYTES = 32_768; // 32 KB request size cap
 
+const MAX_TRUSTED_PROXY_HOPS = 5;
+
 /**
- * Extracts a client IP address while resisting spoofing in standalone Node
- * deployments.
+ * Parses and validates an IPv4 or IPv6 literal strictly via `node:net` `isIP`,
+ * rejecting empty strings, ports, whitespace, or malformed values.
+ */
+export function parseValidatedIp(raw: string | undefined | null): string | null {
+  if (!raw) return null;
+  const candidate = raw.trim();
+  if (!candidate || candidate.length > 64 || /\s/.test(candidate)) {
+    return null;
+  }
+  if (candidate.startsWith("[") && candidate.endsWith("]")) {
+    const inner = candidate.slice(1, -1);
+    return isIP(inner) === 6 ? inner : null;
+  }
+  return isIP(candidate) !== 0 ? candidate : null;
+}
+
+function getTrustedProxyHops(): number {
+  const raw = process.env.TRUSTED_PROXY_HOPS?.trim();
+  if (!raw) return 1;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) return 1;
+  return Math.min(parsed, MAX_TRUSTED_PROXY_HOPS);
+}
+
+/**
+ * Extracts a client IP from right-appended proxy chains (e.g. Google Cloud Run / GFE).
+ * Every hop in the trusted rightmost suffix must pass strict IP validation; any
+ * malformed entry in the trusted suffix fails closed (`null`) rather than trusting
+ * preceding client-supplied tokens.
+ */
+function extractTrustedRightmostForwardedIp(
+  forwardedHeader: string | null,
+  trustedHops: number
+): string | null {
+  if (!forwardedHeader) return null;
+  const parts = forwardedHeader.split(",");
+  if (parts.length < trustedHops) return null;
+
+  const tailStart = parts.length - trustedHops;
+  for (let i = tailStart; i < parts.length; i++) {
+    if (!parseValidatedIp(parts[i])) {
+      return null;
+    }
+  }
+  return parseValidatedIp(parts[tailStart]);
+}
+
+/**
+ * Extracts a validated client IP address across Vercel, Google Cloud Run, trusted
+ * reverse proxies, and standalone deployments while preventing header spoofing.
  *
- * - On Vercel (`VERCEL=1`), trusts platform-managed `x-vercel-forwarded-for`
- *   then `x-real-ip`, ignoring client-appendable `x-forwarded-for`.
- * - Behind an explicit reverse proxy (`TRUST_PROXY_HEADERS=true`) or during
- *   unit tests (`NODE_ENV=test`), accepts forwarded proxy headers in strict
- *   trust precedence.
- * - In unproxied/unsupported deployments, ignores client-supplied forwarding
- *   headers and collapses requests into a shared conservative bucket.
+ * - On Vercel (`VERCEL=1`): accepts only validated `x-vercel-forwarded-for`
+ *   (leftmost client entry) or `x-real-ip`; ignores `x-forwarded-for`.
+ * - On Google Cloud Run (`K_SERVICE` set): Google Frontend (GFE) appends the true
+ *   external peer IP to the right of `x-forwarded-for`; validates the rightmost
+ *   trusted hop(s) (`TRUSTED_PROXY_HOPS`, default `1`) and ignores spoofed prefixes.
+ * - Behind an explicit custom proxy (`TRUST_PROXY_HEADERS=true`): accepts validated
+ *   `x-real-ip` or rightmost `TRUSTED_PROXY_HOPS` in `x-forwarded-for`.
+ * - In unproxied standalone/development runtimes: ignores forwarding headers and
+ *   returns a shared conservative bucket (`"untrusted-proxy-client"`).
  */
 export function getClientIp(req: NextRequest): string {
   const isVercel = process.env.VERCEL === "1";
+  const isCloudRun = Boolean(process.env.K_SERVICE?.trim());
   const trustProxy = process.env.TRUST_PROXY_HEADERS === "true";
   const isTest = process.env.NODE_ENV === "test";
 
-  if (!isVercel && !trustProxy && !isTest) {
+  if (!isVercel && !isCloudRun && !trustProxy && !isTest) {
     return "untrusted-proxy-client";
   }
 
-  const vercelIp = req.headers
-    .get("x-vercel-forwarded-for")
-    ?.split(",")[0]
-    ?.trim();
-  if (vercelIp) return vercelIp;
+  if (isVercel) {
+    const vercelIp = parseValidatedIp(
+      req.headers.get("x-vercel-forwarded-for")?.split(",")[0]
+    );
+    if (vercelIp) return vercelIp;
 
-  const realIp = req.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
+    const realIp = parseValidatedIp(req.headers.get("x-real-ip"));
+    if (realIp) return realIp;
 
-  if (trustProxy || isTest) {
-    const forwarded = req.headers.get("x-forwarded-for");
-    if (forwarded) {
-      return forwarded.split(",")[0]?.trim() || "unknown";
-    }
+    return "vercel-client";
   }
 
-  return isVercel ? "vercel-client" : "local";
+  if (isCloudRun) {
+    const cloudRunIp = extractTrustedRightmostForwardedIp(
+      req.headers.get("x-forwarded-for"),
+      getTrustedProxyHops()
+    );
+    return cloudRunIp ?? "cloud-run-unverified-client";
+  }
+
+  // TRUST_PROXY_HEADERS=true or NODE_ENV=test
+  const vercelTestIp = isTest
+    ? parseValidatedIp(req.headers.get("x-vercel-forwarded-for")?.split(",")[0])
+    : null;
+  if (vercelTestIp) return vercelTestIp;
+
+  const realIp = parseValidatedIp(req.headers.get("x-real-ip"));
+  if (realIp) return realIp;
+
+  const forwarded = req.headers.get("x-forwarded-for");
+  const trustedForwarded = extractTrustedRightmostForwardedIp(
+    forwarded,
+    trustProxy ? getTrustedProxyHops() : 1
+  );
+  if (trustedForwarded) return trustedForwarded;
+
+  return isTest ? "local" : "proxy-unverified-client";
 }
 
 export function isAllowedOrigin(req: NextRequest): boolean {
@@ -73,10 +150,11 @@ export function isAllowedOrigin(req: NextRequest): boolean {
   if (host) allowedHosts.add(host);
   if (forwardedHost) allowedHosts.add(forwardedHost);
 
-  const configuredUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (configuredUrl) {
+  for (const envUrl of [process.env.NEXT_PUBLIC_APP_URL, process.env.APP_URL]) {
+    const trimmed = envUrl?.trim();
+    if (!trimmed) continue;
     try {
-      allowedHosts.add(new URL(configuredUrl).host);
+      allowedHosts.add(new URL(trimmed).host);
     } catch {
       // ignore invalid URL
     }
@@ -207,7 +285,10 @@ export async function resolveServerAiContext(params: {
   locale: Locale;
   signal?: AbortSignal;
 }): Promise<{ forecast: AirQualityForecast; context: GeminiAirQualityContext }> {
-  const effectiveProfile = params.profile ?? {
+  const consentedProfile = params.profile
+    ? toGeminiSharedProfile(params.profile)
+    : undefined;
+  const effectiveProfile = consentedProfile ?? {
     ...DEFAULT_FAMILY_PROFILE,
     preferredLocale: params.locale,
   };
@@ -263,6 +344,7 @@ export function formatAiRouteSuccess<T extends { sourceIds?: string[] }>(params:
     emergencyCareAdvisoryAdded?: boolean;
     fullReplacement?: boolean;
   };
+  toolsUsed?: unknown[];
   context: GeminiAirQualityContext;
   fallbackReason?: string;
 }): Response {
@@ -291,6 +373,9 @@ export function formatAiRouteSuccess<T extends { sourceIds?: string[] }>(params:
       usage: params.usage,
       latencyMs: params.latencyMs,
       safety: params.safety,
+      ...(params.toolsUsed && params.toolsUsed.length > 0
+        ? { toolsUsed: params.toolsUsed }
+        : {}),
       fallbackReason: params.fallbackReason,
       contextMeta: buildContextMeta(params.context),
     },
@@ -347,6 +432,7 @@ export async function handleAiPostRequest<
   execute: (args: {
     data: TReq;
     context: GeminiAirQualityContext;
+    forecast: AirQualityForecast;
     signal: AbortSignal;
   }) => Promise<{
     result: GeminiExecutionResult<TRes>;
@@ -361,7 +447,7 @@ export async function handleAiPostRequest<
   );
   if (!parsed.ok) return parsed.response;
 
-  const { context } = await resolveServerAiContext({
+  const { forecast, context } = await resolveServerAiContext({
     location: parsed.data.location,
     profile: parsed.data.profile,
     locale: parsed.data.locale,
@@ -371,6 +457,7 @@ export async function handleAiPostRequest<
   const { result, fallbackData, extraError } = await params.execute({
     data: parsed.data,
     context,
+    forecast,
     signal: params.request.signal,
   });
 
@@ -382,6 +469,7 @@ export async function handleAiPostRequest<
       usage: result.usage,
       latencyMs: result.latencyMs,
       safety: result.safety,
+      toolsUsed: result.toolsUsed,
       context,
     });
   }
@@ -391,6 +479,11 @@ export async function handleAiPostRequest<
     message: result.message ?? params.defaultErrorMessage,
     fallbackData,
     context,
-    extra: extraError,
+    extra: {
+      ...(extraError ?? {}),
+      ...(result.toolsUsed && result.toolsUsed.length > 0
+        ? { toolsUsed: result.toolsUsed }
+        : {}),
+    },
   });
 }

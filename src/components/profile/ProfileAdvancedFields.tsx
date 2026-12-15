@@ -8,6 +8,7 @@ import type { Phase04Dictionary } from "@/lib/i18n/phase04-dictionary";
 import {
   SELECT_CONTROL_CLASS,
   SUSTAINABILITY_GOALS_LIST,
+  VENTILATION_PREFERENCES,
 } from "@/lib/personalization/form-shared";
 import type {
   BudgetTier,
@@ -16,6 +17,7 @@ import type {
   Locale,
   OutdoorActivityPreference,
   SustainabilityGoal,
+  VentilationPreference,
   WorkScheduleMode,
 } from "@/types/domain";
 
@@ -206,6 +208,27 @@ export function ProfileAdvancedFields({
               ).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="profile-ventilation-pref">{p4.ventilationPrefLabel}</Label>
+            <select
+              id="profile-ventilation-pref"
+              value={draft.ventilationPreference ?? "lower_aqi_windows"}
+              onChange={(e) =>
+                onUpdate((p) => ({
+                  ...p,
+                  ventilationPreference: e.target.value as VentilationPreference,
+                }))
+              }
+              className={SELECT_CONTROL_CLASS}
+            >
+              {VENTILATION_PREFERENCES.map((pref) => (
+                <option key={pref} value={pref}>
+                  {phase04Dict.ventilationPreferences[pref]}
                 </option>
               ))}
             </select>
